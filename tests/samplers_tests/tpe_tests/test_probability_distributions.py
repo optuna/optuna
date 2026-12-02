@@ -1,9 +1,13 @@
+from unittest.mock import patch
 import warnings
 
 import numpy as np
 
+from optuna.samplers._tpe import _truncnorm
+from optuna.samplers._tpe import probability_distributions
 from optuna.samplers._tpe.probability_distributions import _BatchedCategoricalDistributions
 from optuna.samplers._tpe.probability_distributions import _BatchedDiscreteTruncNormDistributions
+from optuna.samplers._tpe.probability_distributions import _BatchedTruncLogNormDistributions
 from optuna.samplers._tpe.probability_distributions import _BatchedTruncNormDistributions
 from optuna.samplers._tpe.probability_distributions import _MixtureOfProductDistribution
 
@@ -88,3 +92,27 @@ def test_mixture_of_product_distribution_extreme_case() -> None:
         warnings.simplefilter("ignore", RuntimeWarning)  # Ignore log(0) warnings.
         log_pdf = mixture_distribution.log_pdf(x)
     assert np.all(log_pdf[1:] < -100)
+
+
+def test_continuous_log_pdf_kernel_batches() -> None:
+    mus = np.linspace(0.1, 0.9, 5)
+    sigmas = np.linspace(0.2, 0.8, 5)
+    mixture = _MixtureOfProductDistribution(
+        weights=np.full(5, 0.2),
+        distributions=[
+            _BatchedTruncNormDistributions(mus, sigmas, 0.0, 1.0),
+            _BatchedTruncLogNormDistributions(mus, sigmas, 1.0, 3.0),
+            _BatchedCategoricalDistributions(np.column_stack((mus, 1 - mus))),
+        ],
+    )
+    x = np.array([[0.1, 2.5, 0], [0.5, 1.5, 1], [0.9, 2.0, 1]])
+    expected = mixture.log_pdf(x)
+
+    # Three candidates and two continuous parameters leave room for two kernels per batch.
+    with (
+        patch.object(probability_distributions, "_MAX_LOG_PDF_ELEMENTS", 12),
+        patch.object(_truncnorm, "logpdf", wraps=_truncnorm.logpdf) as logpdf,
+    ):
+        actual = mixture.log_pdf(x)
+    assert [call.kwargs["loc"].shape[0] for call in logpdf.call_args_list] == [2, 2, 1]
+    np.testing.assert_array_equal(actual, expected)

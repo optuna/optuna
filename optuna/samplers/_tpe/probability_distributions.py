@@ -9,6 +9,9 @@ import numpy as np
 from optuna.samplers._tpe import _truncnorm
 
 
+_MAX_LOG_PDF_ELEMENTS = 128 * 1024  # 1 MiB per temporary float64 array.
+
+
 class _BatchedCategoricalDistributions(NamedTuple):
     weights: np.ndarray
 
@@ -221,13 +224,22 @@ class _MixtureOfProductDistribution(NamedTuple):
         if len(x_cont):
             mus_cont = np.asarray([d.mu for d in cont_dists]).T
             sigmas_cont = np.asarray([d.sigma for d in cont_dists]).T
-            weighted_log_pdf += _truncnorm.logpdf(
-                np.asarray(x_cont).T[:, np.newaxis, :],
-                a=(np.asarray(lows_cont) - mus_cont) / sigmas_cont,
-                b=(np.asarray(highs_cont) - mus_cont) / sigmas_cont,
-                loc=mus_cont,
-                scale=sigmas_cont,
-            ).sum(axis=-1)
+            samples = np.asarray(x_cont).T[:, np.newaxis, :]
+            lows = np.asarray(lows_cont)
+            highs = np.asarray(highs_cont)
+            # Each kernel needs one density per candidate and continuous parameter.
+            batch_size = max(1, _MAX_LOG_PDF_ELEMENTS // max(1, len(x) * len(cont_dists)))
+            for start in range(0, len(self.weights), batch_size):
+                kernels = slice(start, start + batch_size)
+                mus = mus_cont[kernels]
+                sigmas = sigmas_cont[kernels]
+                weighted_log_pdf[:, kernels] += _truncnorm.logpdf(
+                    samples,
+                    a=(lows - mus) / sigmas,
+                    b=(highs - mus) / sigmas,
+                    loc=mus,
+                    scale=sigmas,
+                ).sum(axis=-1)
 
         weighted_log_pdf += np.log(self.weights[np.newaxis])
         max_ = weighted_log_pdf.max(axis=1)
