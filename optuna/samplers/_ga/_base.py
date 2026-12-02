@@ -4,12 +4,14 @@ import abc
 import threading
 from typing import Any
 from typing import TYPE_CHECKING
+import weakref
 
 from optuna.samplers._base import BaseSampler
 from optuna.trial._state import TrialState
 
 
 if TYPE_CHECKING:
+    from optuna.storages import BaseStorage
     from optuna.study import Study
     from optuna.trial._frozen import FrozenTrial
 
@@ -53,6 +55,7 @@ class BaseGASampler(BaseSampler, abc.ABC):
 
     def __init__(self, population_size: int | None):
         self._population_size = population_size
+        self._cached_storage: weakref.ReferenceType[BaseStorage] | None = None
         self._cached_study_id: int | None = None
         self._cached_generation = 0
         self._cached_generation_numbers: list[int] = []
@@ -63,10 +66,12 @@ class BaseGASampler(BaseSampler, abc.ABC):
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()
         del state["_thread_lock"]
+        del state["_cached_storage"]
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
+        self._cached_storage = None
         self._thread_lock = threading.Lock()
 
     @property
@@ -100,37 +105,40 @@ class BaseGASampler(BaseSampler, abc.ABC):
         raise NotImplementedError
 
     def _sync_generation_cache(self, study: Study) -> list[FrozenTrial]:
-        with self._thread_lock:
-            trials = study._get_trials(deepcopy=False, use_cache=True)
-            if (
-                self._cached_study_id != study._study_id
-                or len(trials) < self._cached_unseen_trial_start
-            ):
-                self._cached_study_id = study._study_id
-                self._cached_generation = 0
-                self._cached_generation_numbers.clear()
-                self._cached_unfinished_numbers.clear()
-                self._cached_unseen_trial_start = 0
+        # The caller holds _thread_lock through synchronization and the subsequent cache read.
+        trials = study._get_trials(deepcopy=False, use_cache=True)
+        if (
+            self._cached_storage is None
+            or self._cached_storage() is not study._storage
+            or self._cached_study_id != study._study_id
+            or len(trials) < self._cached_unseen_trial_start
+        ):
+            self._cached_storage = weakref.ref(study._storage)
+            self._cached_study_id = study._study_id
+            self._cached_generation = 0
+            self._cached_generation_numbers = []
+            self._cached_unfinished_numbers = []
+            self._cached_unseen_trial_start = 0
 
-            next_unfinished_numbers = []
-            trial_numbers = [
-                *self._cached_unfinished_numbers,
-                *range(self._cached_unseen_trial_start, len(trials)),
-            ]
+        next_unfinished_numbers = []
+        trial_numbers = [
+            *self._cached_unfinished_numbers,
+            *range(self._cached_unseen_trial_start, len(trials)),
+        ]
 
-            for trial_number in trial_numbers:
-                trial = trials[trial_number]
+        for trial_number in trial_numbers:
+            trial = trials[trial_number]
 
-                if trial.state == TrialState.COMPLETE:
-                    generation = trial.system_attrs.get(self._get_generation_key())
-                    if generation is not None:
-                        self._cache_completed_trial(generation, trial.number)
-                elif not trial.state.is_finished():
-                    next_unfinished_numbers.append(trial.number)
+            if trial.state == TrialState.COMPLETE:
+                generation = trial.system_attrs.get(self._get_generation_key())
+                if generation is not None:
+                    self._cache_completed_trial(generation, trial.number)
+            elif not trial.state.is_finished():
+                next_unfinished_numbers.append(trial.number)
 
-            self._cached_unfinished_numbers = next_unfinished_numbers
-            self._cached_unseen_trial_start = len(trials)
-            return trials
+        self._cached_unfinished_numbers = next_unfinished_numbers
+        self._cached_unseen_trial_start = len(trials)
+        return trials
 
     def _cache_completed_trial(self, generation: int, trial_number: int) -> None:
         if generation > self._cached_generation:
@@ -162,12 +170,12 @@ class BaseGASampler(BaseSampler, abc.ABC):
         if generation is not None:
             return generation
 
-        self._sync_generation_cache(study)
-
         assert self._population_size is not None, "Population size must be set."
-        generation = self._cached_generation
-        if len(self._cached_generation_numbers) >= self._population_size:
-            generation += 1
+        with self._thread_lock:
+            self._sync_generation_cache(study)
+            generation = self._cached_generation
+            if len(self._cached_generation_numbers) >= self._population_size:
+                generation += 1
         study._storage.set_trial_system_attr(
             trial._trial_id, self._get_generation_key(), generation
         )
@@ -185,9 +193,10 @@ class BaseGASampler(BaseSampler, abc.ABC):
         Returns:
             List of frozen trials in the given generation.
         """
-        trials = self._sync_generation_cache(study)
-        if generation == self._cached_generation:
-            return [trials[trial_number] for trial_number in self._cached_generation_numbers]
+        with self._thread_lock:
+            trials = self._sync_generation_cache(study)
+            if generation == self._cached_generation:
+                return [trials[trial_number] for trial_number in self._cached_generation_numbers]
 
         # Calls made by GA samplers target the latest completed generation. Preserve the public
         # method's behavior for an explicitly requested historical generation without retaining
