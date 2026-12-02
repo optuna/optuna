@@ -268,8 +268,9 @@ def test_sample_relative_float_with_step_balanced(n: int) -> None:
     }
     sampler = _init_QMCSampler_without_exp_warning(qmc_type="sobol", scramble=False)
     study = optuna.create_study(sampler=sampler)
-    trial = Mock()
-    counts = Counter(sampler.sample_relative(study, trial, search_space)["x"] for _ in range(n))
+    # The first trial is sampled by the independent sampler, so start counting after it.
+    study.ask(fixed_distributions=search_space)
+    counts = Counter(study.ask(fixed_distributions=search_space).params["x"] for _ in range(n))
     assert counts == {0.0: n // 4, 0.25: n // 4, 0.5: n // 4, 0.75: n // 4}
 
 
