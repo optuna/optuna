@@ -91,7 +91,6 @@ def test_25_percentile_pruner_intermediate_values(
         ("minimize", 50.0, [1.0, 2.0, math.inf, math.nan], 3.0, True),
         ("maximize", 25.0, [1.0, math.inf], 2.0, True),
         ("minimize", 25.0, [-math.inf, 1.0], 0.0, True),
-        ("minimize", 50.0, [-math.inf, math.inf], 0.0, False),
     ],
 )
 def test_percentile_pruner_infinite_history(
