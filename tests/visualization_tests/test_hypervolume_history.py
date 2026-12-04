@@ -9,6 +9,7 @@ import pytest
 from optuna.samplers import NSGAIISampler
 from optuna.study import create_study
 from optuna.trial import Trial
+from optuna.visualization import plot_hypervolume_history
 from optuna.visualization._hypervolume_history import _get_hypervolume_history_info
 from optuna.visualization._hypervolume_history import _HypervolumeHistoryInfo
 
@@ -59,3 +60,30 @@ def test_get_optimization_history_info(
     assert info == _HypervolumeHistoryInfo(
         trial_numbers=[0, 1, 2, 3, 4, 5], values=[0.0, 0.0625, 0.0625, 0.25, 0.3125, 1.0]
     )
+
+
+@pytest.mark.parametrize("direction", ["minimize", "maximize"])
+def test_plot_hypervolume_history_with_infinite_objective(
+    direction: Literal["minimize", "maximize"],
+) -> None:
+    sign = 1 if direction == "minimize" else -1
+    study = create_study(directions=[direction, "minimize"])
+    for first, second in [(-np.inf, 1.0), (0.5, 0.5), (-np.inf, 0.6), (-np.inf, 0.4)]:
+        study.tell(study.ask(), [sign * first, second])
+
+    with np.errstate(invalid="raise"):
+        figure = plot_hypervolume_history(study, [sign, 1.0])
+
+    assert list(figure.data[0].x) == [0, 1, 2, 3]
+    assert list(figure.data[0].y) == [0.0, 0.25, np.inf, np.inf]
+
+
+def test_plot_hypervolume_history_with_large_overlapping_boxes() -> None:
+    study = create_study(directions=["minimize", "minimize"])
+    study.tell(study.ask(), [0.0, 0.05])
+    study.tell(study.ask(), [5e306, 0.0])
+
+    with np.errstate(over="raise"):
+        figure = plot_hypervolume_history(study, [1e308, 1.0])
+
+    assert list(figure.data[0].y) == pytest.approx([9.5e307, 9.975e307])
