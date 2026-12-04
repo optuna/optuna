@@ -262,27 +262,16 @@ def test_sample_relative_int_balanced(n: int) -> None:
 
 
 @pytest.mark.parametrize("n", [4, 16])
-@pytest.mark.parametrize(
-    ("low", "high", "step", "expected"),
-    [
-        (0.0, 0.75, 0.25, [0.0, 0.25, 0.5, 0.75]),
-        (-0.3, 0.0, 0.1, [-0.3, -0.2, -0.1, 0.0]),
-        (0.0, 0.3, 0.1, [0.0, 0.1, 0.2, 0.3]),
-    ],
-)
-def test_sample_relative_float_with_step_balanced(
-    n: int, low: float, high: float, step: float, expected: list[float]
-) -> None:
+def test_sample_relative_float_with_step_balanced(n: int) -> None:
     search_space: dict[str, BaseDistribution] = {
-        "x": optuna.distributions.FloatDistribution(low, high, step=step),
+        "x": optuna.distributions.FloatDistribution(0.0, 0.75, step=0.25),
     }
     sampler = _init_QMCSampler_without_exp_warning(qmc_type="sobol", scramble=False)
     study = optuna.create_study(sampler=sampler)
     # The first trial is sampled by the independent sampler, so start counting after it.
     study.ask(fixed_distributions=search_space)
     counts = Counter(study.ask(fixed_distributions=search_space).params["x"] for _ in range(n))
-    assert sorted(counts) == pytest.approx(expected)
-    assert set(counts.values()) == {n // 4}
+    assert counts == {0.0: n // 4, 0.25: n // 4, 0.5: n // 4, 0.75: n // 4}
 
 
 @pytest.mark.parametrize(

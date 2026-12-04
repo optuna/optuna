@@ -266,22 +266,6 @@ def _transform_numerical_param(
     return trans_param
 
 
-def _round_half_up(value: float, scale: float, step: float) -> int:
-    """Round a step index, treating near-midpoints as ties.
-
-    ``value`` is computed as ``(trans_param - low) / step``. The subtraction and
-    the preceding affine scaling can lose a few ULPs at the scale of the
-    distribution bounds, and dividing by ``step`` amplifies that error. Widen
-    the midpoint by the amplified ULP, capped at a quarter step.
-    """
-    lower = math.floor(value)
-    fraction = value - lower
-    tolerance = min(4 * math.ulp(scale) / step, 0.25)
-    if fraction >= 0.5 - tolerance:
-        return lower + 1
-    return lower
-
-
 def _untransform_numerical_param(
     trans_param: float, distribution: BaseDistribution, transform_log: bool
 ) -> int | float:
@@ -307,8 +291,7 @@ def _untransform_numerical_param(
                 if math.isinf(ratio):
                     param = d.high
                 else:
-                    scale = max(abs(trans_param), abs(d.low), abs(d.high))
-                    step_index = _round_half_up(ratio, scale, d.step)
+                    step_index = math.floor(ratio + 0.5)
                     param = float(min(max(step_index * d.step + d.low, d.low), d.high))
         else:
             if d.single():
