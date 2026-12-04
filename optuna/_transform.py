@@ -281,9 +281,18 @@ def _untransform_numerical_param(
             else:
                 param = float(np.clip(param, d.low, np.nextafter(d.high, d.high - 1)))
         elif d.step is not None:
-            param = float(
-                np.clip(np.round((trans_param - d.low) / d.step) * d.step + d.low, d.low, d.high)
-            )
+            if math.isnan(trans_param):
+                param = float("nan")
+            else:
+                # Clamp before scaling so a huge out-of-range value cannot
+                # overflow the floor below (e.g. 1e308 with step=0.25).
+                trans_param = min(max(trans_param, d.low), d.high)
+                ratio = (trans_param - d.low) / d.step
+                if math.isinf(ratio):
+                    param = d.high
+                else:
+                    step_index = math.floor(ratio + 0.5)
+                    param = float(min(max(step_index * d.step + d.low, d.low), d.high))
         else:
             if d.single():
                 param = trans_param

@@ -233,3 +233,28 @@ def test_untransform_numerical_param_int_uses_equal_width_bins() -> None:
     assert _untransform_numerical_param(0.5, distribution, transform_log=False) == 1
     assert _untransform_numerical_param(1.5, distribution, transform_log=False) == 2
     assert _untransform_numerical_param(2.5, distribution, transform_log=False) == 3
+
+
+@pytest.mark.parametrize(
+    ("trans_param", "expected"),
+    [
+        (1e308, 1.0),
+        (-1e308, 0.0),
+        (float("inf"), 1.0),
+        (float("-inf"), 0.0),
+    ],
+)
+def test_untransform_numerical_param_float_step_clips_out_of_bounds(
+    trans_param: float, expected: float
+) -> None:
+    distribution = FloatDistribution(0, 1, step=0.25)
+
+    param = _untransform_numerical_param(trans_param, distribution, transform_log=False)
+    assert param == expected
+
+
+def test_untransform_numerical_param_float_step_preserves_nan() -> None:
+    distribution = FloatDistribution(0, 1, step=0.25)
+
+    param = _untransform_numerical_param(float("nan"), distribution, transform_log=False)
+    assert math.isnan(param)
