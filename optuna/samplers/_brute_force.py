@@ -397,6 +397,8 @@ def _enumerate_candidates(
     low: int | float, high: int | float, step: int | float | None
 ) -> tuple[float, ...]:
     if step is None:
+        if low == high:
+            return (low,)
         raise ValueError(
             "FloatDistribution.step must be given for BruteForceSampler"
             " (otherwise, the search space will be infinite)."

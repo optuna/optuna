@@ -158,6 +158,19 @@ def test_study_optimize_with_infinite_search_space() -> None:
         study.optimize(objective)
 
 
+@pytest.mark.parametrize("log", [False, True])
+def test_study_optimize_with_single_value_float_without_step(log: bool) -> None:
+    def objective(trial: Trial) -> float:
+        x = trial.suggest_int("x", 0, 2)
+        y = trial.suggest_float("y", 0.5, 0.5, log=log)
+        return x + y
+
+    study = optuna.create_study(sampler=samplers.BruteForceSampler())
+    study.optimize(objective, n_trials=10)
+    assert sorted(t.params["x"] for t in study.trials) == [0, 1, 2]
+    assert all(t.params["y"] == 0.5 for t in study.trials)
+
+
 def test_study_optimize_with_nan() -> None:
     def objective(trial: Trial) -> float:
         trial.suggest_categorical("a", [0.0, float("nan")])
@@ -393,6 +406,11 @@ def test_enumerate_candidates_step_is_none(
 ) -> None:
     with pytest.raises(ValueError):
         _enumerate_candidates(low, high, step)
+
+
+@pytest.mark.parametrize("low,high", [(0.5, 0.5), (1e-3, 1e-3)])
+def test_enumerate_candidates_single_value_without_step(low: float, high: float) -> None:
+    assert _enumerate_candidates(low, high, None) == (low,)
 
 
 def test_non_divisible_step_with_high_that_fails_to_fallback_to_divisible_range() -> None:
