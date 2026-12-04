@@ -108,6 +108,19 @@ def test_abbreviated_json_to_distribution() -> None:
         pytest.raises(ValueError, lambda: distributions.json_to_distribution(distribution))
 
 
+@pytest.mark.parametrize(
+    ("json_str", "missing_field"),
+    [
+        ('{"type": "float"}', "low"),
+        ('{"type": "int", "low": 1}', "high"),
+        ('{"type": "categorical"}', "choices"),
+    ],
+)
+def test_json_to_distribution_missing_required_field(json_str: str, missing_field: str) -> None:
+    with pytest.raises(ValueError, match=f"missing required field '{missing_field}'"):
+        distributions.json_to_distribution(json_str)
+
+
 def test_distribution_to_json() -> None:
     for key in EXAMPLE_JSONS:
         json_actual = json.loads(distributions.distribution_to_json(EXAMPLE_DISTRIBUTIONS[key]))
