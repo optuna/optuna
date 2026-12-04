@@ -11,6 +11,7 @@ import pytest
 
 import optuna
 from optuna.samplers import BaseSampler
+from optuna.samplers._nsgaiii import _elite_population_selection_strategy
 from optuna.samplers._nsgaiii._elite_population_selection_strategy import (
     _associate_individuals_with_reference_points,
 )
@@ -532,6 +533,31 @@ def test_associate(
     ) = _associate_individuals_with_reference_points(population, reference_points)
     assert np.all(closest_reference_points == expected_indices)
     np.testing.assert_almost_equal(distance_reference_points, expected_distances)
+
+
+@pytest.mark.parametrize("workspace_bytes", [1, 1024])
+def test_associate_preserves_reference_order_on_ties(
+    monkeypatch: pytest.MonkeyPatch, workspace_bytes: int
+) -> None:
+    monkeypatch.setattr(
+        _elite_population_selection_strategy,
+        "_REFERENCE_ASSOCIATION_BATCH_BYTES",
+        workspace_bytes,
+    )
+    references = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [2.0, 0.0, 0.0]])
+    objectives = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 2.0],
+        ]
+    )
+
+    indices, distances = _associate_individuals_with_reference_points(objectives, references)
+    np.testing.assert_array_equal(indices, [0, 0, 1, 0, 2])
+    np.testing.assert_array_equal(distances, [0.0, 1.0, 1.0, 0.0, 0.0])
 
 
 @pytest.mark.parametrize(
