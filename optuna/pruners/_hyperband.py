@@ -204,11 +204,15 @@ class HyperbandPruner(BasePruner):
             # In this implementation, we combine this formula and that of ASHA paper
             # https://arxiv.org/abs/1502.07943 as
             # `n_brackets = floor(log_{reduction_factor}(max_resource / min_resource)) + 1`
-            self._n_brackets = (
+            # The result is clamped to 1: `max_resource < min_resource`, which "auto" produces when
+            # the first completed trial reported fewer than `min_resource` steps, would otherwise
+            # leave no bracket and silently disable pruning.
+            self._n_brackets = max(
+                1,
                 math.floor(
                     math.log(self._max_resource / self._min_resource, self._reduction_factor)
                 )
-                + 1
+                + 1,
             )
 
         _logger.debug(f"Hyperband has {self._n_brackets} brackets")
