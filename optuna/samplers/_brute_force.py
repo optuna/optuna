@@ -252,6 +252,9 @@ class BruteForceSampler(BaseSampler):
         :func:`~optuna.trial.Trial.suggest_float`, ``step=None`` is not allowed.
 
     Note:
+        Equal categorical choices are searched once. The first occurrence supplies the value
+        returned to the objective, and repeated NaNs count as one choice.
+    Note:
         The sampler may fail to try the entire search space in when the suggestion ranges or
         parameters are changed in the same :class:`~optuna.study.Study`.
 
@@ -302,12 +305,12 @@ class BruteForceSampler(BaseSampler):
                     # is to set an empty dict. cf. https://github.com/optuna/optuna/pull/6705
                     cat_internal_repr_cache[name] = {}
                     if isinstance(dist, CategoricalDistribution):
-                        cat_internal_repr_cache[name] = {c: i for i, c in enumerate(dist.choices)}
+                        cat_internal_repr_cache[name], _ = _categorical_grid(dist)
                 if cat_repr := cat_internal_repr_cache[name]:
-                    if (value := cat_repr.get(param_val := trial_params[name])) is None:
-                        value = dist.to_internal_repr(param_val)  # most likely param_val is nan.
-                    dist = cast(CategoricalDistribution, dist)  # mypy redefinition.
-                    trial_path.append((name, (0, len(dist.choices) - 1, 1), value))
+                    param_val = trial_params[name]
+                    if (value := cat_repr.get(param_val)) is None:
+                        value = cat_repr[_categorical_key(param_val)]
+                    trial_path.append((name, (0, len(cat_repr) - 1, 1), value))
                 else:
                     dist = cast("IntDistribution | FloatDistribution", dist)  # mypy redefinition.
                     trial_path.append((name, (dist.low, dist.high, dist.step), trial_params[name]))
@@ -338,8 +341,10 @@ class BruteForceSampler(BaseSampler):
         trials, current_idx = _get_non_waiting_trials_and_current_trial_index(study, trial.number)
         trials.pop(current_idx)
         tree = _TreeNode()
+        choice_indices: list[int] | None = None
         if isinstance(param_distribution, CategoricalDistribution):
-            c_args: ChoicesArgsType = (0, len(param_distribution.choices) - 1, 1)
+            _, choice_indices = _categorical_grid(param_distribution)
+            c_args: ChoicesArgsType = (0, len(choice_indices) - 1, 1)
         elif isinstance(param_distribution, (IntDistribution, FloatDistribution)):
             c_args = (param_distribution.low, param_distribution.high, param_distribution.step)
         else:
@@ -354,6 +359,8 @@ class BruteForceSampler(BaseSampler):
         else:
             choices = _enumerate_candidates(*c_args)
             param_val = self._rng.rng.choice(choices).item()
+        if choice_indices is not None:
+            param_val = choice_indices[int(param_val)]
         return param_distribution.to_external_repr(param_val)
 
     def after_trial(
@@ -389,7 +396,26 @@ class BruteForceSampler(BaseSampler):
 
 
 def _is_nan(v: CategoricalChoiceType) -> bool:
-    return isinstance(v, Real) and math.isnan(float(v))
+    return isinstance(v, Real) and bool(v != v)
+
+
+def _categorical_key(choice: CategoricalChoiceType) -> CategoricalChoiceType:
+    return math.nan if _is_nan(choice) else choice
+
+
+def _categorical_grid(
+    dist: CategoricalDistribution,
+) -> tuple[dict[CategoricalChoiceType, float], list[int]]:
+    # The tree uses dense branch indices. Keep the original index of the first equal choice
+    # so the selected value is converted by the distribution without changing it.
+    branches: dict[CategoricalChoiceType, float] = {}
+    choice_indices: list[int] = []
+    for index, choice in enumerate(dist.choices):
+        key = _categorical_key(choice)
+        if key not in branches:
+            branches[key] = len(choice_indices)
+            choice_indices.append(index)
+    return branches, choice_indices
 
 
 @lru_cache

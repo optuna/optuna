@@ -9,6 +9,8 @@ import pytest
 
 import optuna
 from optuna import samplers
+from optuna.distributions import _categorical_choice_equal
+from optuna.distributions import CategoricalChoiceType
 from optuna.samplers._brute_force import _enumerate_candidates
 from optuna.samplers._brute_force import _TreeNode
 from optuna.samplers._brute_force import _UNEXPANDED_NODE
@@ -170,6 +172,31 @@ def test_study_optimize_with_nan() -> None:
     assert len(all_suggested_values) == 2
     assert 0.0 in all_suggested_values
     assert np.isnan(all_suggested_values[0]) or np.isnan(all_suggested_values[1])
+
+
+@pytest.mark.parametrize(
+    ("choices", "distinct_choices"),
+    [
+        (["fast", "fast", "slow"], ["fast", "slow"]),
+        ([float("nan"), float("nan"), 0.0], [float("nan"), 0.0]),
+        ([True, 1, False], [True, False]),
+    ],
+)
+def test_study_optimize_with_duplicate_categorical_choices(
+    choices: list[CategoricalChoiceType], distinct_choices: list[CategoricalChoiceType]
+) -> None:
+    def objective(trial: Trial) -> float:
+        trial.suggest_categorical("a", choices)
+        return 0.0
+
+    study = optuna.create_study(sampler=optuna.samplers.BruteForceSampler(seed=0))
+    study.optimize(objective, n_trials=8)
+    sampled = [trial.params["a"] for trial in study.trials]
+    assert len(sampled) == len(distinct_choices)
+    for expected in distinct_choices:
+        matches = [value for value in sampled if _categorical_choice_equal(value, expected)]
+        assert len(matches) == 1
+        assert type(matches[0]) is type(expected)
 
 
 def test_study_optimize_with_single_search_space_user_added() -> None:
