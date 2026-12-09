@@ -521,6 +521,25 @@ def test_float_init_error() -> None:
     with pytest.raises(ValueError):
         distributions.FloatDistribution(low=1.0, high=100.0, step=-1)
 
+    # 'low', 'high', and 'step' must be finite.
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=float("nan"), high=1.0)
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=0.0, high=float("nan"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=float("-inf"), high=1.0)
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=0.0, high=float("inf"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=0.0, high=1.0, step=float("nan"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=0.0, high=1.0, step=float("inf"))
+
 
 def test_categorical_init_error() -> None:
     with pytest.raises(ValueError):
