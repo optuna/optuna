@@ -80,6 +80,20 @@ def test_json_to_distribution() -> None:
     pytest.raises(ValueError, lambda: distributions.json_to_distribution(unknown_json))
 
 
+def test_json_to_distribution_with_non_finite_bounds() -> None:
+    # A distribution stored by an earlier version may contain non-finite bounds, so
+    # deserialization must keep working even though `suggest_float` rejects them.
+    json_str = (
+        '{"name": "FloatDistribution", "attributes":'
+        ' {"step": null, "low": NaN, "high": 1.0, "log": false}}'
+    )
+    distribution = distributions.json_to_distribution(json_str)
+
+    assert isinstance(distribution, distributions.FloatDistribution)
+    assert np.isnan(distribution.low)
+    assert distribution.high == 1.0
+
+
 def test_abbreviated_json_to_distribution() -> None:
     for key in EXAMPLE_ABBREVIATED_JSONS:
         distribution_actual = distributions.json_to_distribution(EXAMPLE_ABBREVIATED_JSONS[key])
@@ -520,25 +534,6 @@ def test_float_init_error() -> None:
 
     with pytest.raises(ValueError):
         distributions.FloatDistribution(low=1.0, high=100.0, step=-1)
-
-    # 'low', 'high', and 'step' must be finite.
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=float("nan"), high=1.0)
-
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=0.0, high=float("nan"))
-
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=float("-inf"), high=1.0)
-
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=0.0, high=float("inf"))
-
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=0.0, high=1.0, step=float("nan"))
-
-    with pytest.raises(ValueError):
-        distributions.FloatDistribution(low=0.0, high=1.0, step=float("inf"))
 
 
 def test_categorical_init_error() -> None:

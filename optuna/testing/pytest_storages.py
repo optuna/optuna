@@ -1013,16 +1013,12 @@ def _test_set_and_get_trial_param_for_floats(storage: BaseStorage) -> None:
     trial_id = storage.create_new_trial(study_id)
 
     for key, value in FLOAT_ATTRS.items():
+        float_distribution = FloatDistribution(low=value, high=value)
         categorical_distribution = CategoricalDistribution(choices=(value,))
-        # NOTE: suggest_float does not generate infinite values and NaN, and
-        # FloatDistribution rejects non-finite bounds, so only construct it
-        # for finite values.
-        distributions = (
-            (FloatDistribution(low=value, high=value), categorical_distribution)
-            if math.isfinite(value)
-            else (categorical_distribution,)
-        )
-        for distribution in distributions:
+        for distribution in (float_distribution, categorical_distribution):
+            # NOTE: suggest_float does not generate infinite values and NaN.
+            if isinstance(distribution, FloatDistribution) and not math.isfinite(value):
+                continue
             param_name = distribution.__class__.__name__ + key
             internal_repr = distribution.to_internal_repr(value)
             storage.set_trial_param(trial_id, param_name, internal_repr, distribution)

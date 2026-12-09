@@ -166,6 +166,12 @@ class Trial(BaseTrial):
             :ref:`configurations` tutorial describes more details and flexible usages.
         """
 
+        if not math.isfinite(low) or not math.isfinite(high):
+            raise ValueError(f"`low` and `high` must be finite, but got ({low=}, {high=}).")
+
+        if step is not None and not math.isfinite(step):
+            raise ValueError(f"`step` must be finite, but got {step=}.")
+
         distribution = FloatDistribution(low, high, log=log, step=step)
         suggested_value = self._suggest(name, distribution)
         self._check_distribution(name, distribution)

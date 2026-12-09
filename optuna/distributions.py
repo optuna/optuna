@@ -142,12 +142,6 @@ class FloatDistribution(BaseDistribution):
         if log and step is not None:
             raise ValueError("The parameter `step` is not supported when `log` is true.")
 
-        if not math.isfinite(low) or not math.isfinite(high):
-            raise ValueError(f"`low` and `high` must be finite, but got ({low=}, {high=}).")
-
-        if step is not None and not math.isfinite(step):
-            raise ValueError(f"`step` must be finite, but got {step=}.")
-
         if low > high:
             raise ValueError(f"`low <= high` must hold, but got ({low=}, {high=}).")
 

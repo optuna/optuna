@@ -367,6 +367,25 @@ def test_suggest_float_invalid_step() -> None:
         trial.suggest_float("x2", 10, 20, step=-1)
 
 
+@pytest.mark.parametrize(
+    ("low", "high", "step"),
+    [
+        (float("nan"), 1.0, None),
+        (0.0, float("nan"), None),
+        (float("-inf"), 1.0, None),
+        (0.0, float("inf"), None),
+        (0.0, 1.0, float("nan")),
+        (0.0, 1.0, float("inf")),
+    ],
+)
+def test_suggest_float_non_finite_bounds(low: float, high: float, step: float | None) -> None:
+    study = create_study()
+    trial = study.ask()
+
+    with pytest.raises(ValueError):
+        trial.suggest_float("x", low, high, step=step)
+
+
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)
 def test_suggest_int(storage_mode: str) -> None:
     sampler = DeterministicSampler({"x": 1, "y": 2})
