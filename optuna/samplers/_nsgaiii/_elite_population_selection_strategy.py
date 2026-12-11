@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 # Define a coefficient for scaling intervals, used in _filter_inf() to replace +-inf.
 _COEF = 3
 
+# Limit each temporary projection tensor, unless one individual needs more.
+_REFERENCE_ASSOCIATION_BATCH_BYTES = 8 * 1024**2
+
 
 class NSGAIIIElitePopulationSelectionStrategy:
     def __init__(
@@ -198,25 +201,27 @@ def _associate_individuals_with_reference_points(
     # In addition, the minimum distance from each reference point can be replaced with maximum
     # inner product between the given individual and each normalized reference points.
 
-    # distance_from_reference_lines is a ndarray of shape (n, p), where n is the size of the
-    # population and p is the number of reference points. Its (i,j) entry keeps distance between
-    # the i-th individual values and the j-th reference line.
-    reference_point_norm_squared = np.linalg.norm(reference_points, axis=1) ** 2
-    perpendicular_vectors_to_reference_lines = np.einsum(
-        "ni,pi,p,pm->npm",
-        objective_matrix,
-        reference_points,
-        1 / reference_point_norm_squared,
-        reference_points,
-    )
-    distance_from_reference_lines = np.linalg.norm(
-        objective_matrix[:, np.newaxis, :] - perpendicular_vectors_to_reference_lines,
-        axis=2,
-    )
-    closest_reference_points: np.ndarray = np.argmin(distance_from_reference_lines, axis=1)
-    distance_reference_points: np.ndarray = np.min(distance_from_reference_lines, axis=1)
+    inverse_norm_squared = 1 / np.linalg.norm(reference_points, axis=1) ** 2
+    projection_dtype = np.result_type(objective_matrix, reference_points, inverse_norm_squared)
+    bytes_per_individual = max(1, reference_points.size * projection_dtype.itemsize)
+    batch_size = max(1, _REFERENCE_ASSOCIATION_BATCH_BYTES // bytes_per_individual)
+    n_batches = max(1, (len(objective_matrix) + batch_size - 1) // batch_size)
 
-    return closest_reference_points, distance_reference_points
+    closest_by_batch = []
+    distances_by_batch = []
+    for objectives in np.array_split(objective_matrix, n_batches):
+        projections = np.einsum(
+            "ni,pi,p,pm->npm",
+            objectives,
+            reference_points,
+            inverse_norm_squared,
+            reference_points,
+        )
+        np.subtract(objectives[:, np.newaxis, :], projections, out=projections)
+        distances = np.linalg.norm(projections, axis=2)
+        closest_by_batch.append(np.argmin(distances, axis=1))
+        distances_by_batch.append(np.min(distances, axis=1))
+    return np.concatenate(closest_by_batch), np.concatenate(distances_by_batch)
 
 
 def _preserve_niche_individuals(
