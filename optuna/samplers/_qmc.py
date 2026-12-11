@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from decimal import Decimal
 import hashlib
 import json
 import threading
@@ -276,8 +277,26 @@ class QMCSampler(BaseSampler):
             name: FloatDistribution(0, len(dist.choices))
             for name, dist in categorical_space.items()
         }
-        trans = _SearchSpaceTransform(search_space | pseudo_categorical_space, transform_0_1=True)
+        stepped_float_grids = {}
+        for name, dist in search_space.items():
+            if isinstance(dist, FloatDistribution) and dist.step is not None:
+                low = Decimal(str(dist.low))
+                step = Decimal(str(dist.step))
+                count = int(round((Decimal(str(dist.high)) - low) / step)) + 1
+                stepped_float_grids[name] = (low, step, count)
+        # Bin stepped floats in unit space to avoid rounding an affine-transformed midpoint.
+        pseudo_stepped_float_space = {
+            name: FloatDistribution(0, count)
+            for name, (_, _, count) in stepped_float_grids.items()
+        }
+        trans = _SearchSpaceTransform(
+            search_space | pseudo_categorical_space | pseudo_stepped_float_space,
+            transform_0_1=True,
+        )
         sample = trans.untransform(self._sample_qmc(study, search_space)[0])
+        for name, (low, step, count) in stepped_float_grids.items():
+            index = min(int(sample[name]), count - 1)
+            sample[name] = float(low + index * step)
         return {
             name: (
                 dist.to_external_repr(int(value))
