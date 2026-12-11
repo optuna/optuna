@@ -454,6 +454,27 @@ def test_suggest_int_log(storage_mode: str) -> None:
 
 
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)
+def test_enqueued_params_match_stored_params(storage_mode: str) -> None:
+    with StorageSupplier(storage_mode) as storage:
+        study = create_study(storage=storage)
+        study.enqueue_trial({"x": 1, "y": "2", "z": True})
+        trial = study.ask()
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            x = trial.suggest_float("x", 0.0, 2.0)
+            y = trial.suggest_int("y", 0, 5)
+            z = trial.suggest_categorical("z", [1, 2])
+
+        assert x == 1.0 and isinstance(x, float)
+        assert y == 2 and isinstance(y, int)
+        assert z == 1 and not isinstance(z, bool)
+        assert trial.params == {"x": 1.0, "y": 2, "z": 1}
+        assert isinstance(trial.params["x"], float)
+        assert trial.params == study._storage.get_trial(trial._trial_id).params
+
+
+@pytest.mark.parametrize("storage_mode", STORAGE_MODES)
 def test_suggest_int_log_invalid_range(storage_mode: str) -> None:
     sampler = samplers.RandomSampler()
     with StorageSupplier(storage_mode) as storage:

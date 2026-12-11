@@ -625,6 +625,9 @@ class Trial(BaseTrial):
             # `param_value` is validated here (invalid value like `np.nan` raises ValueError).
             param_value_in_internal_repr = distribution.to_internal_repr(param_value)
             storage.set_trial_param(trial_id, name, param_value_in_internal_repr, distribution)
+            # Use the round-tripped value so that the returned value and `Trial.params` agree
+            # with what is stored, e.g., an enqueued int for `suggest_float` becomes a float.
+            param_value = distribution.to_external_repr(param_value_in_internal_repr)
 
             self._cached_frozen_trial.distributions[name] = distribution
             self._cached_frozen_trial.params[name] = param_value
