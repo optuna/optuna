@@ -88,6 +88,9 @@ def test_abbreviated_json_to_distribution() -> None:
     unknown_json = '{"type": "unknown", "low": 1.0, "high": 2.0}'
     pytest.raises(ValueError, lambda: distributions.json_to_distribution(unknown_json))
 
+    with pytest.raises(ValueError, match="must contain either a 'name' or a 'type' field"):
+        distributions.json_to_distribution('{"low": 1.0, "high": 2.0}')
+
     invalid_distribution = (
         '{"type": "float", "low": 0.0, "high": -100.0}',
         '{"type": "float", "low": 7.3, "high": 7.2, "log": true}',
@@ -103,6 +106,19 @@ def test_abbreviated_json_to_distribution() -> None:
     )
     for distribution in invalid_distribution:
         pytest.raises(ValueError, lambda: distributions.json_to_distribution(distribution))
+
+
+@pytest.mark.parametrize(
+    ("json_str", "missing_field"),
+    [
+        ('{"type": "float"}', "low"),
+        ('{"type": "int", "low": 1}', "high"),
+        ('{"type": "categorical"}', "choices"),
+    ],
+)
+def test_json_to_distribution_missing_required_field(json_str: str, missing_field: str) -> None:
+    with pytest.raises(ValueError, match=f"missing required field '{missing_field}'"):
+        distributions.json_to_distribution(json_str)
 
 
 def test_distribution_to_json() -> None:

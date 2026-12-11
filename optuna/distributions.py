@@ -585,11 +585,16 @@ def json_to_distribution(json_str: str) -> BaseDistribution:
 
         raise ValueError(f"Unknown distribution class: {json_dict['name']}")
 
-    else:
+    elif "type" in json_dict:
         # Deserialize a distribution from an abbreviated format.
         if json_dict["type"] == "categorical":
+            if "choices" not in json_dict:
+                raise ValueError("Distribution JSON is missing required field 'choices'.")
             return CategoricalDistribution(json_dict["choices"])
         elif json_dict["type"] in ("float", "int"):
+            for field in ("low", "high"):
+                if field not in json_dict:
+                    raise ValueError(f"Distribution JSON is missing required field '{field}'.")
             low = json_dict["low"]
             high = json_dict["high"]
             step = json_dict.get("step")
@@ -604,6 +609,9 @@ def json_to_distribution(json_str: str) -> BaseDistribution:
                 return IntDistribution(low=low, high=high, log=log, step=step)
 
         raise ValueError(f"Unknown distribution type: {json_dict['type']}")
+
+    else:
+        raise ValueError("Distribution JSON must contain either a 'name' or a 'type' field.")
 
 
 def distribution_to_json(dist: BaseDistribution) -> str:
