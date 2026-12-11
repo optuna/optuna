@@ -79,7 +79,9 @@ def _get_optimization_history_plot(
     ax.set_ylabel(target_name)
     cmap = plt.get_cmap("tab10")  # Use tab10 colormap for similar outputs to plotly.
 
-    for i, (trial_numbers, values_info, best_values_info) in enumerate(info_list):
+    for i, (trial_numbers, values_info, best_values_info, best_trial_numbers) in enumerate(
+        info_list
+    ):
         if values_info.stds is not None:
             if (
                 _ValueState.Infeasible in values_info.states
@@ -124,8 +126,9 @@ def _get_optimization_history_plot(
         )
 
         if best_values_info is not None:
+            best_x = trial_numbers if best_trial_numbers is None else best_trial_numbers
             ax.plot(
-                trial_numbers,
+                best_x,
                 best_values_info.values,
                 color=cmap(3) if len(info_list) == 1 else cmap(2 * i + 1),
                 alpha=0.5,
@@ -135,7 +138,7 @@ def _get_optimization_history_plot(
                 lower = np.array(best_values_info.values) - np.array(best_values_info.stds)
                 upper = np.array(best_values_info.values) + np.array(best_values_info.stds)
                 ax.fill_between(
-                    x=trial_numbers,
+                    x=best_x,
                     y1=lower,
                     y2=upper,
                     color="tab:red",

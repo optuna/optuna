@@ -45,6 +45,7 @@ class _OptimizationHistoryInfo(NamedTuple):
     trial_numbers: list[int]
     values_info: _ValuesInfo
     best_values_info: _ValuesInfo | None
+    best_trial_numbers: list[int] | None = None
 
 
 def _get_optimization_history_info_list(
@@ -139,7 +140,7 @@ def _get_optimization_history_info_list(
         values: list[list[float]] = [[] for _ in range(max_num_trial)]
         states: list[list[_ValueState]] = [[] for _ in range(max_num_trial)]
         assert info_list is not None
-        for trial_numbers, values_info, best_values_info in info_list:
+        for trial_numbers, values_info, best_values_info, _ in info_list:
             if use_best_value:
                 assert best_values_info is not None
                 values_info = best_values_info
@@ -175,9 +176,14 @@ def _get_optimization_history_info_list(
 
     eb_trial_numbers, eb_values_info = _aggregate(target_name, False)
     eb_best_values_info: _ValuesInfo | None = None
+    eb_best_trial_numbers: list[int] | None = None
     if target is None:
-        _, eb_best_values_info = _aggregate("Best Value", True)
-    return [_OptimizationHistoryInfo(eb_trial_numbers, eb_values_info, eb_best_values_info)]
+        eb_best_trial_numbers, eb_best_values_info = _aggregate("Best Value", True)
+    return [
+        _OptimizationHistoryInfo(
+            eb_trial_numbers, eb_values_info, eb_best_values_info, eb_best_trial_numbers
+        )
+    ]
 
 
 def plot_optimization_history(
@@ -225,7 +231,7 @@ def _get_optimization_history_plot(
     )
 
     traces = []
-    for trial_numbers, values_info, best_values_info in info_list:
+    for trial_numbers, values_info, best_values_info, best_trial_numbers in info_list:
         infeasible_trial_numbers = [
             n for n, s in zip(trial_numbers, values_info.states) if s == _ValueState.Infeasible
         ]
@@ -266,9 +272,10 @@ def _get_optimization_history_plot(
             )
         )
         if best_values_info is not None:
+            best_x = trial_numbers if best_trial_numbers is None else best_trial_numbers
             traces.append(
                 go.Scatter(
-                    x=trial_numbers,
+                    x=best_x,
                     y=best_values_info.values,
                     name=best_values_info.label_name,
                     mode="lines",
@@ -278,7 +285,7 @@ def _get_optimization_history_plot(
                 upper = np.array(best_values_info.values) + np.array(best_values_info.stds)
                 traces.append(
                     go.Scatter(
-                        x=trial_numbers,
+                        x=best_x,
                         y=upper,
                         mode="lines",
                         line=dict(width=0.01),
@@ -288,7 +295,7 @@ def _get_optimization_history_plot(
                 lower = np.array(best_values_info.values) - np.array(best_values_info.stds)
                 traces.append(
                     go.Scatter(
-                        x=trial_numbers,
+                        x=best_x,
                         y=lower,
                         mode="none",
                         showlegend=False,
