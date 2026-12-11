@@ -11,7 +11,9 @@ from optuna import TrialPruned
 from optuna.study import create_study
 from optuna.testing.objectives import fail_objective
 from optuna.testing.objectives import pruned_objective
+from optuna.trial import create_trial
 from optuna.trial import Trial
+from optuna.visualization import plot_optimization_history
 from optuna.visualization._optimization_history import _get_optimization_history_info_list
 from optuna.visualization._optimization_history import _get_optimization_history_plot
 from optuna.visualization._optimization_history import _OptimizationHistoryInfo
@@ -298,6 +300,7 @@ def test_get_optimization_history_info_list_with_error_bar(
             [0, 1, 2],
             _ValuesInfo([1.0, 2.0, 0.0], [0.0, 0.0, 0.0], target_name, [_ValueState.Feasible] * 3),
             _ValuesInfo(best_values, [0.0, 0.0, 0.0], "Best Value", [_ValueState.Feasible] * 3),
+            best_trial_numbers=[0, 1, 2],
         )
     ]
 
@@ -335,8 +338,23 @@ def test_error_bar_in_optimization_history(direction: Literal["minimize", "maxim
             [0],
             _ValuesInfo([mean], [std], "Objective Value", value_states),
             _ValuesInfo([mean], [std], "Best Value", value_states),
+            best_trial_numbers=[0],
         )
     ]
+
+
+def test_error_bar_with_nonfinite_objective() -> None:
+    study = create_study()
+    study.add_trials([create_trial(value=v) for v in (1.0, float("inf"), 0.0)])
+
+    figure = plot_optimization_history(study, error_bar=True)
+
+    objective, best, upper, lower, _ = figure.data
+    assert list(objective.x) == [0, 2]
+    assert list(objective.y) == [1.0, 0.0]
+    for trace in (best, upper, lower):
+        assert list(trace.x) == [0, 1, 2]
+        assert list(trace.y) == [1.0, 1.0, 0.0]
 
 
 optimization_history_info_lists = [
