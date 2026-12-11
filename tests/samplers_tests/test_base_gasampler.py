@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pickle
 from typing import Any
 from unittest.mock import MagicMock
 from unittest.mock import Mock
@@ -57,6 +58,26 @@ def test_systemattr_keys() -> None:
     test_sampler = BaseGASamplerTestSampler(population_size=42)
 
     assert test_sampler.population_size == 42
+
+
+@pytest.mark.parametrize(
+    "sampler_class", [optuna.samplers.NSGAIISampler, optuna.samplers.NSGAIIISampler]
+)
+def test_generation_cache_across_storages(
+    sampler_class: type[optuna.samplers.NSGAIISampler | optuna.samplers.NSGAIIISampler],
+) -> None:
+    sampler = sampler_class(population_size=2, seed=0)
+    first = optuna.create_study(sampler=sampler)
+    second = optuna.create_study()
+    first.optimize(lambda trial: trial.suggest_float("x", 0, 1), n_trials=1)
+    second.ask()
+
+    assert sampler.get_population(first, 0) == first.trials
+    assert sampler.get_population(second, 0) == []
+    assert sampler.get_population(first, 0) == first.trials
+
+    restored_sampler = pickle.loads(pickle.dumps(sampler))
+    assert restored_sampler.get_population(second, 0) == []
 
 
 @pytest.mark.parametrize(
