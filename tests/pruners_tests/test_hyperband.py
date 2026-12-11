@@ -88,6 +88,33 @@ def test_hyperband_max_resource_is_auto() -> None:
     assert N_REPORTS == pruner._max_resource
 
 
+@pytest.mark.parametrize("max_resource", ["auto", 3, 5])
+def test_hyperband_keeps_a_bracket_when_max_resource_is_not_above_min_resource(
+    max_resource: str | int,
+) -> None:
+    pruner = optuna.pruners.HyperbandPruner(
+        min_resource=5, max_resource=max_resource, reduction_factor=REDUCTION_FACTOR
+    )
+    study = optuna.study.create_study(sampler=optuna.samplers.RandomSampler(), pruner=pruner)
+
+    def objective(trial: optuna.trial.Trial) -> float:
+        # With "auto", the first trial is shorter than `min_resource` and fixes `max_resource`.
+        n_steps = 3 if trial.number == 0 else 20
+        for i in range(n_steps):
+            # Trials 1 to 9 are good, every later trial is worse at every step.
+            trial.report(0.0 if trial.number < 10 else 100.0 + i, i)
+            if trial.should_prune():
+                raise optuna.TrialPruned()
+
+        return 0.0
+
+    study.optimize(objective, n_trials=40)
+
+    assert pruner._n_brackets == 1
+    assert len(pruner._pruners) == 1
+    assert any(t.state == optuna.trial.TrialState.PRUNED for t in study.trials)
+
+
 def test_hyperband_max_resource_value_error() -> None:
     with pytest.raises(ValueError):
         _ = optuna.pruners.HyperbandPruner(max_resource="not_appropriate")
