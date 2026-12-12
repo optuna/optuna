@@ -333,6 +333,29 @@ def test_qmc_sampler_suggest_int_log_samples_valid_values() -> None:
     assert all(count > 0 for count in counts.values())
 
 
+@pytest.mark.parametrize(
+    ("low", "high", "step", "values"),
+    [
+        (-0.3, 0.0, 0.1, [-0.3, -0.2, -0.1, 0.0]),
+        (0.0, 0.3, 0.1, [0.0, 0.1, 0.2, 0.3]),
+        (0.0, 0.75, 0.25, [0.0, 0.25, 0.5, 0.75]),
+    ],
+)
+def test_qmc_sampler_suggest_float_balanced(
+    low: float, high: float, step: float, values: list[float]
+) -> None:
+    sampler = _init_QMCSampler_without_exp_warning(qmc_type="sobol", scramble=False)
+    study = optuna.create_study(sampler=sampler)
+
+    def objective(trial: Trial) -> float:
+        return trial.suggest_float("x", low, high, step=step)
+
+    study.optimize(objective, n_trials=5)
+    assert Counter(t.params["x"] for t in study.trials[1:]) == dict.fromkeys(values, 1)
+    study.optimize(objective, n_trials=12)
+    assert Counter(t.params["x"] for t in study.trials[1:]) == dict.fromkeys(values, 4)
+
+
 def test_sample_relative_categorical_single_choice() -> None:
     search_space: dict[str, BaseDistribution] = {
         "c": optuna.distributions.CategoricalDistribution(["only"]),
