@@ -176,10 +176,20 @@ class EMMREvaluator(BaseImprovementEvaluator):
         cov_t_between_theta_t_star_and_theta_t1_star = _compute_gp_posterior_cov_two_thetas(
             normalized_params, gpr_t, theta_t_star_index, theta_t1_star_index
         )
-        # Use gpr_t instead of gpr_t1 because KL Div. requires the same prior for both posterior.
+        # Use the kernel params of gpr_t instead of gpr_t1 because KL Div. requires the same prior
+        # for both posterior, but condition only on the first (t-1) observations.
         # cf. Sec. 4.4 of https://proceedings.mlr.press/v206/ishibashi23a/ishibashi23a.pdf
+        gpr_t1_with_nu_t = gp.GPRegressor(
+            is_categorical=torch.from_numpy(search_space.is_categorical),
+            X_train=torch.from_numpy(normalized_params[:-1, :]),
+            y_train=torch.from_numpy(standarized_score_vals[:-1]),
+            inverse_squared_lengthscales=gpr_t.inverse_squared_lengthscales,
+            kernel_scale=gpr_t.kernel_scale,
+            noise_var=gpr_t.noise_var,
+        )
+        gpr_t1_with_nu_t._cache_matrix()
         mu_t1_theta_t_with_nu_t, variance_t1_theta_t_with_nu_t = _compute_gp_posterior(
-            normalized_params[-1, :], gpr_t
+            normalized_params[-1, :], gpr_t1_with_nu_t
         )
         _, variance_t_theta_t1_star = _compute_gp_posterior(theta_t1_star, gpr_t)
         mu_t_theta_t_star, variance_t_theta_t_star = _compute_gp_posterior(theta_t_star, gpr_t)
