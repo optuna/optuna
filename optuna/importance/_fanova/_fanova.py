@@ -63,7 +63,13 @@ class _Fanova:
 
         self._forest.fit(X, y)
 
-        self._trees = [_FanovaTree(e.tree_, search_spaces) for e in self._forest.estimators_]
+        categorical_features = [
+            columns for columns in column_to_encoded_columns if columns.size > 1
+        ]
+        self._trees = [
+            _FanovaTree(e.tree_, search_spaces, categorical_features)
+            for e in self._forest.estimators_
+        ]
         self._column_to_encoded_columns = column_to_encoded_columns
         self._variances = {}
 

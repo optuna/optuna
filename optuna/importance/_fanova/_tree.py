@@ -11,7 +11,12 @@ if TYPE_CHECKING:
 
 
 class _FanovaTree:
-    def __init__(self, tree: "sklearn.tree._tree.Tree", search_spaces: np.ndarray) -> None:
+    def __init__(
+        self,
+        tree: "sklearn.tree._tree.Tree",
+        search_spaces: np.ndarray,
+        categorical_features: list[np.ndarray],
+    ) -> None:
         assert search_spaces.shape[0] == tree.n_features
         assert search_spaces.shape[1] == 2
 
@@ -23,6 +28,10 @@ class _FanovaTree:
         # sklearn.tree._tree.Tree.value has the shape (node_count, n_outputs, max_n_classes)
         self._value = np.asarray(tree.value)[:, 0, 0].astype(float)
         self._search_spaces = search_spaces
+        self._categorical_features = categorical_features
+        self._is_numerical = np.ones(tree.n_features, dtype=bool)
+        for columns in categorical_features:
+            self._is_numerical[columns] = False
 
         statistics = self._precompute_statistics()
         split_midpoints, split_sizes = self._precompute_split_midpoints_and_sizes()
@@ -50,34 +59,38 @@ class _FanovaTree:
         return self._variance
 
     def get_marginal_variance(self, features: np.ndarray) -> float:
+        """Compute the marginal variance for complete groups of encoded columns."""
         assert features.size > 0
 
-        # For each midpoint along the given dimensions, traverse this tree to compute the
-        # marginal predictions.
-        selected_midpoints = [self._split_midpoints[f] for f in features]
-        selected_sizes = [self._split_sizes[f] for f in features]
-
-        product_midpoints = itertools.product(*selected_midpoints)
-        product_sizes = itertools.product(*selected_sizes)
+        numerical_features = features[self._is_numerical[features]]
+        selected_midpoints = [self._split_midpoints[f] for f in numerical_features]
+        selected_sizes = [self._split_sizes[f] for f in numerical_features]
+        selected_categories = [
+            columns for columns in self._categorical_features if columns[0] in features
+        ]
 
         sample = np.full(self._n_features, fill_value=np.nan, dtype=np.float64)
+        sample[features] = 0.0
 
-        values: list[float] | np.ndarray = []
-        weights: list[float] | np.ndarray = []
+        values = []
+        weights = []
 
-        for midpoints, sizes in zip(product_midpoints, product_sizes):
-            sample[features] = np.array(midpoints)
+        # Each categorical configuration has the same probability.
+        for choices in itertools.product(*selected_categories):
+            selected_columns = list(choices)
+            sample[selected_columns] = 1.0
+            for midpoints, sizes in zip(
+                itertools.product(*selected_midpoints), itertools.product(*selected_sizes)
+            ):
+                sample[numerical_features] = midpoints
+                value, weight = self._get_marginalized_statistics(sample)
+                values.append(value)
+                weights.append(weight * float(np.prod(sizes)))
 
-            value, weight = self._get_marginalized_statistics(sample)
-            weight *= float(np.prod(sizes))
+            sample[selected_columns] = 0.0
 
-            values = np.append(values, value)
-            weights = np.append(weights, weight)
-
-        weights = np.asarray(weights)
-        values = np.asarray(values)
         average_values = np.average(values, weights=weights)
-        variance = np.average((values - average_values) ** 2, weights=weights)
+        variance = np.average((np.asarray(values) - average_values) ** 2, weights=weights)
 
         assert variance >= 0.0
         return variance
@@ -138,7 +151,9 @@ class _FanovaTree:
         statistics = self._statistics[node_indices]
         values = statistics[:, 0]
         weights = statistics[:, 1]
-        active_features_cardinalities = _get_cardinality_batched(active_leaf_search_spaces)
+        active_features_cardinalities = self._get_cardinality(
+            np.asarray(active_leaf_search_spaces)
+        )
         weights = weights / active_features_cardinalities
 
         value = np.average(values, weights=weights)
@@ -155,21 +170,18 @@ class _FanovaTree:
         subspaces = np.array([None for _ in range(n_nodes)])
         subspaces[0] = self._search_spaces
 
-        # Compute marginals for leaf nodes.
         for node_index in range(n_nodes):
-            subspace = subspaces[node_index]
-
-            if self._is_node_leaf(node_index):
-                value = self._get_node_value(node_index)
-                weight = _get_cardinality(subspace)
-                statistics[node_index] = [value, weight]
-            else:
+            if not self._is_node_leaf(node_index):
                 for child_node_index, child_subspace in zip(
                     self._get_node_children(node_index),
-                    self._get_node_children_subspaces(node_index, subspace),
+                    self._get_node_children_subspaces(node_index, subspaces[node_index]),
                 ):
                     assert subspaces[child_node_index] is None
                     subspaces[child_node_index] = child_subspace
+
+        leaves = self._feature < 0
+        statistics[leaves, 0] = self._value[leaves]
+        statistics[leaves, 1] = self._get_cardinality(np.stack(subspaces[leaves].tolist()))
 
         # Compute marginals for internal nodes.
         for node_index in reversed(range(n_nodes)):
@@ -184,6 +196,19 @@ class _FanovaTree:
                 statistics[node_index] = [value, weight]
 
         return statistics
+
+    def _get_cardinality(self, search_spaces: np.ndarray) -> np.ndarray:
+        numerical_bounds = search_spaces[:, self._is_numerical]
+        weights = np.prod(numerical_bounds[:, :, 1] - numerical_bounds[:, :, 0], axis=1)
+        for columns in self._categorical_features:
+            bounds = search_spaces[:, columns]
+            # A choice must allow a one in its column and zeros in all other columns.
+            requires_one = bounds[:, :, 0] > 0.0
+            allows_one = bounds[:, :, 1] == 1.0
+            required_ones = requires_one.sum(axis=1, keepdims=True)
+            valid_choices = allows_one & (required_ones == requires_one)
+            weights *= valid_choices.mean(axis=1)
+        return weights
 
     def _precompute_split_midpoints_and_sizes(
         self,
@@ -296,15 +321,6 @@ class _FanovaTree:
             self._get_node_left_child_subspaces(node_index, search_spaces),
             self._get_node_right_child_subspaces(node_index, search_spaces),
         )
-
-
-def _get_cardinality(search_spaces: np.ndarray) -> float:
-    return np.prod(search_spaces[:, 1] - search_spaces[:, 0])
-
-
-def _get_cardinality_batched(search_spaces_list: list[np.ndarray]) -> np.ndarray:
-    search_spaces = np.asarray(search_spaces_list)
-    return np.prod(search_spaces[:, :, 1] - search_spaces[:, :, 0], axis=1)
 
 
 def _get_subspaces(
