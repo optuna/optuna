@@ -299,8 +299,8 @@ class QMCSampler(BaseSampler):
             sample[name] = float(low + index * step)
         return {
             name: (
-                dist.to_external_repr(int(value))
-                if (dist := categorical_space.get(name)) is not None
+                categorical_dist.to_external_repr(int(value))
+                if (categorical_dist := categorical_space.get(name)) is not None
                 else value
             )
             for name, value in sample.items()
