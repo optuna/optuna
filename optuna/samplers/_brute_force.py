@@ -252,7 +252,7 @@ class BruteForceSampler(BaseSampler):
         :func:`~optuna.trial.Trial.suggest_float`, ``step=None`` is not allowed.
 
     Note:
-        The sampler may fail to try the entire search space in when the suggestion ranges or
+        The sampler may fail to try the entire search space when the suggestion ranges or
         parameters are changed in the same :class:`~optuna.study.Study`.
 
     Args:
