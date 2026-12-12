@@ -23,7 +23,7 @@ def tree() -> _FanovaTree:
 
     search_spaces = np.array([[0.0, 1.0], [0.0, 1.0], [0.0, 2.0]])
 
-    return _FanovaTree(tree=sklearn_tree, search_spaces=search_spaces)
+    return _FanovaTree(tree=sklearn_tree, search_spaces=search_spaces, categorical_features=[])
 
 
 @pytest.fixture
