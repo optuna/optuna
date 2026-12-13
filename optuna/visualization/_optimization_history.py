@@ -134,7 +134,10 @@ def _get_optimization_history_info_list(
     all_trial_numbers = [number for info in info_list for number in info.trial_numbers]
     max_num_trial = max(all_trial_numbers) + 1
 
-    def _aggregate(label_name: str, use_best_value: bool) -> tuple[list[int], _ValuesInfo]:
+    def _aggregate(
+        label_name: str, best_at: list[int] | None = None
+    ) -> tuple[list[int], _ValuesInfo]:
+        use_best_value = best_at is not None
         # Calculate mean and std of values for each trial number.
         values: list[list[float]] = [[] for _ in range(max_num_trial)]
         states: list[list[_ValueState]] = [[] for _ in range(max_num_trial)]
@@ -159,13 +162,16 @@ def _get_optimization_history_info_list(
         value_states: list[_ValueState] = []
         value_means: list[float] = []
         value_stds: list[float] = []
-        for i in range(max_num_trial):
-            if len(states[i]) > 0 and _ValueState.Feasible in states[i] and len(values[i]) > 0:
+        # The best-value line and its error band share the objective's trial numbers.
+        indices = range(max_num_trial) if best_at is None else best_at
+        for i in indices:
+            if _ValueState.Feasible in states[i] and (values[i] or use_best_value):
                 value_states.append(_ValueState.Feasible)
                 trial_numbers_union.append(i)
-                value_means.append(np.mean(values[i]).item())
-                value_stds.append(np.std(values[i]).item())
-            elif len(states[i]) > 0 and _ValueState.Feasible in states[i]:
+                # Leave a gap if every running best is infinite at a finite objective.
+                value_means.append(np.mean(values[i]).item() if values[i] else math.nan)
+                value_stds.append(np.std(values[i]).item() if values[i] else math.nan)
+            elif _ValueState.Feasible in states[i]:
                 # All feasible values were non-finite. Omit this trial number
                 # rather than treating it as infeasible.
                 continue
@@ -173,10 +179,10 @@ def _get_optimization_history_info_list(
                 value_states.append(_ValueState.Infeasible)
         return trial_numbers_union, _ValuesInfo(value_means, value_stds, label_name, value_states)
 
-    eb_trial_numbers, eb_values_info = _aggregate(target_name, False)
+    eb_trial_numbers, eb_values_info = _aggregate(target_name)
     eb_best_values_info: _ValuesInfo | None = None
     if target is None:
-        _, eb_best_values_info = _aggregate("Best Value", True)
+        _, eb_best_values_info = _aggregate("Best Value", best_at=eb_trial_numbers)
     return [_OptimizationHistoryInfo(eb_trial_numbers, eb_values_info, eb_best_values_info)]
 
 
