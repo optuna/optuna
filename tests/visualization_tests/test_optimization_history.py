@@ -339,6 +339,23 @@ def test_error_bar_in_optimization_history(direction: Literal["minimize", "maxim
     ]
 
 
+@pytest.mark.parametrize("penalty", [math.inf, -math.inf])
+def test_error_bar_with_infinite_objective(penalty: float) -> None:
+    study = create_study()
+    for value in [2.0, penalty, 1.0]:
+        study.tell(study.ask(), value)
+
+    info = _get_optimization_history_info_list(
+        study, target=None, target_name="Objective Value", error_bar=True
+    )[0]
+    assert info.trial_numbers == [0, 2]
+    assert info.values_info.values == [2.0, 1.0]
+    assert info.best_values_info is not None
+    expected_best = [2.0, 1.0] if penalty > 0 else [2.0, math.nan]
+    np.testing.assert_equal(info.best_values_info.values, expected_best)
+    np.testing.assert_equal(info.best_values_info.stds, [0.0, 0.0 if penalty > 0 else math.nan])
+
+
 optimization_history_info_lists = [
     [],  # Empty info.
     [  # Vanilla.
