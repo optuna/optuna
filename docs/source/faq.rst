@@ -787,6 +787,44 @@ Yes, it's possible.
 
 For a more comprehensive guide, refer to the `Specify Hyperparameters Manually <https://optuna.readthedocs.io/en/stable/tutorial/20_recipes/008_specify_params.html>`_.
 
+Why does ``enqueue_trial`` ignore unrecognized parameter names?
+---------------------------------------------------------------
+
+Because Optuna defines search spaces dynamically during each trial, parameters passed to :meth:`~optuna.study.Study.enqueue_trial` are not required to match the exact set of parameters suggested inside the objective function.
+For example, an objective function with conditional branches may suggest only a subset of the enqueued parameters.
+
+If you want to detect typos or unused enqueued parameters, you can pass a callback to :meth:`~optuna.study.Study.optimize` that compares ``trial.system_attrs["fixed_params"]`` with ``trial.params`` on each :class:`~optuna.trial.FrozenTrial` (see :ref:`optuna_callback` for details on Optuna's callback interface):
+
+.. code-block:: python
+
+    import warnings
+
+    import optuna
+
+
+    def warn_unused_enqueued_params(
+        study: optuna.study.Study, trial: optuna.trial.FrozenTrial
+    ) -> None:
+        fixed_params = trial.system_attrs.get("fixed_params", {})
+        unused_params = sorted(fixed_params.keys() - trial.params.keys())
+        if unused_params:
+            warnings.warn(
+                f"Trial {trial.number} did not use enqueued parameter(s): {unused_params}.",
+                UserWarning,
+            )
+
+
+    def objective(trial: optuna.trial.Trial) -> float:
+        x = trial.suggest_float("x", -10.0, 10.0)
+        return x**2
+
+
+    study = optuna.create_study()
+    study.enqueue_trial({"x": 1.0, "y": 2.0})  # "y" is not suggested in `objective`.
+    study.optimize(objective, n_trials=1, callbacks=[warn_unused_enqueued_params])
+
+Note that if a trial is pruned or fails before reaching all parameter suggestions, any unsuggested enqueued parameters will also trigger this warning.
+
 How can I resolve case sensitivity issues with MySQL?
 -----------------------------------------------------
 
