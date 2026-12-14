@@ -78,12 +78,16 @@ def test_plot_hypervolume_history_with_infinite_objective(
     assert list(figure.data[0].y) == [0.0, 0.25, np.inf, np.inf]
 
 
-def test_plot_hypervolume_history_with_large_overlapping_boxes() -> None:
-    study = create_study(directions=["minimize", "minimize"])
-    study.tell(study.ask(), [0.0, 0.05])
-    study.tell(study.ask(), [5e306, 0.0])
+@pytest.mark.parametrize("n_objectives", [2, 4])
+def test_plot_hypervolume_history_with_large_overlapping_boxes(n_objectives: int) -> None:
+    study = create_study(directions=["minimize"] * n_objectives)
+    extra = [0.0] * (n_objectives - 2)
+    study.tell(study.ask(), [0.0, 0.05, *extra])
+    study.tell(study.ask(), [5e306, 0.0, *extra])
+    # The third box contains both earlier boxes, so their union is the overlap.
+    study.tell(study.ask(), [0.0] * n_objectives)
 
     with np.errstate(over="raise"):
-        figure = plot_hypervolume_history(study, [1e308, 1.0])
+        figure = plot_hypervolume_history(study, [1e308] + [1.0] * (n_objectives - 1))
 
-    assert list(figure.data[0].y) == pytest.approx([9.5e307, 9.975e307])
+    assert list(figure.data[0].y) == pytest.approx([9.5e307, 9.975e307, 1e308])
