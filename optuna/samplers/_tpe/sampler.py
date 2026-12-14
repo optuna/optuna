@@ -148,6 +148,12 @@ class TPESampler(BaseSampler):
         <https://medium.com/optuna/significant-speed-up-of-multi-objective-tpesampler-in-optuna-v4-0-0-2bacdcd1d99b>`__,
         can handle multi-objective optimization with many trials as well.
 
+    .. note::
+        The `categorical_distance_func`, introduced by `Tree-Structured Parzen Estimator Can Solve
+        Black-Box Combinatorial Optimization More Efficiently <https://arxiv.org/abs/2507.08053>`__
+        was ported to OptunaHub and is not available from the Optuna API since v4.9.0. See
+        `the package page <https://hub.optuna.org/samplers/tpe_cat_distance/>`__ for more details.
+
     Args:
         n_startup_trials:
             The random sampling is used instead of the TPE algorithm until the given number
