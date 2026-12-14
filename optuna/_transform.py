@@ -281,9 +281,10 @@ def _untransform_numerical_param(
             else:
                 param = float(np.clip(param, d.low, np.nextafter(d.high, d.high - 1)))
         elif d.step is not None:
-            param = float(
-                np.clip(np.round((trans_param - d.low) / d.step) * d.step + d.low, d.low, d.high)
-            )
+            index = (trans_param - d.low) / d.step
+            lower = math.floor(index)
+            step_index = lower + 1 if index - lower >= 0.5 else lower
+            param = float(min(max(step_index * d.step + d.low, d.low), d.high))
         else:
             if d.single():
                 param = trans_param

@@ -233,3 +233,17 @@ def test_untransform_numerical_param_int_uses_equal_width_bins() -> None:
     assert _untransform_numerical_param(0.5, distribution, transform_log=False) == 1
     assert _untransform_numerical_param(1.5, distribution, transform_log=False) == 2
     assert _untransform_numerical_param(2.5, distribution, transform_log=False) == 3
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (math.nextafter(0.125, 0.0), 0.0),
+        (0.125, 0.25),
+        (math.nextafter(0.125, 1.0), 0.25),
+    ],
+)
+def test_untransform_stepped_float_uses_exact_midpoint(value: float, expected: float) -> None:
+    trans = _SearchSpaceTransform({"x": FloatDistribution(0.0, 0.75, step=0.25)})
+
+    assert trans.untransform(np.array([value]))["x"] == expected

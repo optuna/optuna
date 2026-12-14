@@ -261,6 +261,19 @@ def test_sample_relative_int_balanced(n: int) -> None:
     assert counts == {0: n // 4, 1: n // 4, 2: n // 4, 3: n // 4}
 
 
+@pytest.mark.parametrize("n", [4, 16])
+def test_sample_relative_float_with_step_balanced(n: int) -> None:
+    search_space: dict[str, BaseDistribution] = {
+        "x": optuna.distributions.FloatDistribution(0.0, 0.75, step=0.25),
+    }
+    sampler = _init_QMCSampler_without_exp_warning(qmc_type="sobol", scramble=False)
+    study = optuna.create_study(sampler=sampler)
+    # The first trial is sampled by the independent sampler, so start counting after it.
+    study.ask(fixed_distributions=search_space)
+    counts = Counter(study.ask(fixed_distributions=search_space).params["x"] for _ in range(n))
+    assert counts == {0.0: n // 4, 0.25: n // 4, 0.5: n // 4, 0.75: n // 4}
+
+
 @pytest.mark.parametrize(
     ("low", "high", "suggest_kwargs", "expected_counts"),
     [
