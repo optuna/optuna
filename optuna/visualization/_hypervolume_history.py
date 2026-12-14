@@ -106,6 +106,11 @@ def _get_hypervolume_history_info(
     for trial in completed_trials:
         trial_numbers.append(trial.number)
 
+        # Adding another box cannot reduce an already infinite union volume.
+        if hypervolume == np.inf:
+            hypervolume_values.append(hypervolume)
+            continue
+
         if any(x > 0.0 for x in trial.constraints.values()):
             # The trial is infeasible.
             hypervolume_values.append(hypervolume)
@@ -118,15 +123,20 @@ def _get_hypervolume_history_info(
                 hypervolume_values.append(hypervolume)
                 continue
 
-        if (values_normalized > minimization_reference_point).any():
+        # A box with a zero-width dimension contributes no volume, even if unbounded.
+        if (values_normalized >= minimization_reference_point).any():
             hypervolume_values.append(hypervolume)
             continue
-        hypervolume += np.prod(minimization_reference_point - values_normalized)
+        box_volume = float(np.prod(minimization_reference_point - values_normalized))
         if best_trials_values_normalized is None:
             best_trials_values_normalized = values_normalized
+            hypervolume = box_volume
+        elif box_volume == np.inf:
+            hypervolume = box_volume
         else:
             limited_sols = np.maximum(best_trials_values_normalized, values_normalized)
-            hypervolume -= compute_hypervolume(limited_sols, minimization_reference_point)
+            overlap = compute_hypervolume(limited_sols, minimization_reference_point)
+            hypervolume += box_volume - overlap
             is_kept = (best_trials_values_normalized < values_normalized).any(axis=1)
             best_trials_values_normalized = np.concatenate(
                 [best_trials_values_normalized[is_kept, :], values_normalized], axis=0
@@ -134,6 +144,6 @@ def _get_hypervolume_history_info(
         hypervolume_values.append(hypervolume)
 
     if best_trials_values_normalized is None:
-        _logger.warning("Your study does not have any feasible trials.")
+        _logger.warning("No feasible trial has positive hypervolume at the reference point.")
 
     return _HypervolumeHistoryInfo(trial_numbers, hypervolume_values)

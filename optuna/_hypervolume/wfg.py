@@ -53,7 +53,8 @@ def _compute_hv(sorted_loss_vals: np.ndarray, reference_point: np.ndarray) -> fl
             hv1 *= r - v1
             hv2 *= r - v2
             intersec *= r - max(v1, v2)
-        return hv1 + hv2 - intersec
+        # Subtract the overlap first to avoid overflowing the sum for a finite union.
+        return hv1 + (hv2 - intersec)
 
     inclusive_hvs = (reference_point - sorted_loss_vals).prod(axis=-1)
     # c.f. Eqs. (6) and (7) of ``A Fast Way of Calculating Exact Hypervolumes``.
