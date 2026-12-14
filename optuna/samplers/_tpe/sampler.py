@@ -151,7 +151,7 @@ class TPESampler(BaseSampler):
     .. note::
         The `categorical_distance_func`, introduced by `Tree-Structured Parzen Estimator Can Solve
         Black-Box Combinatorial Optimization More Efficiently <https://arxiv.org/abs/2507.08053>`__
-        was ported to OptunaHub and is not available from the Optuna API since v4.9.0. See
+        was ported to OptunaHub and is not available from the Optuna API since v5.0.0. See
         `the package page <https://hub.optuna.org/samplers/tpe_cat_distance/>`__ for more details.
 
     Args:
