@@ -498,6 +498,13 @@ def test_int_init_error() -> None:
     with pytest.raises(ValueError):
         distributions.IntDistribution(low=1, high=10, step=-1)
 
+    # 'step' should be finite.
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, float("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, float("nan")))
+
 
 def test_float_init_error() -> None:
     # Empty distributions cannot be instantiated.
@@ -520,6 +527,13 @@ def test_float_init_error() -> None:
 
     with pytest.raises(ValueError):
         distributions.FloatDistribution(low=1.0, high=100.0, step=-1)
+
+    # 'step' should be finite.
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=float("inf"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=float("nan"))
 
 
 def test_categorical_init_error() -> None:
