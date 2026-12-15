@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import decimal
+from fractions import Fraction
 import json
 from typing import Any
 from typing import cast
@@ -565,6 +567,36 @@ def test_convert_old_distribution_to_new_distribution() -> None:
     assert distributions._convert_old_distribution_to_new_distribution(
         ild
     ) == distributions.IntDistribution(low=1, high=10, log=True, step=1)
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "step", "caller_prec"),
+    [
+        (0.0, 1.0, 1e-30, 28),
+        (-1e6, 0.0, 1e-25, 28),
+        (0.0, 1.0, 3e-30, 28),
+        (-1e100, 1e100, 3e-100, 28),
+        (0.0, 1.0, 1e-10, 6),
+    ],
+)
+def test_float_distribution_tiny_step_decimal_precision(
+    low: float, high: float, step: float, caller_prec: int
+) -> None:
+    f_low = Fraction(str(low))
+    f_high = Fraction(str(high))
+    f_step = Fraction(str(step))
+    expected_high = float(f_low + ((f_high - f_low) // f_step) * f_step)
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = caller_prec
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            dist = distributions.FloatDistribution(low=low, high=high, step=step)
+        assert decimal.getcontext().prec == caller_prec
+
+    assert dist.low == low
+    assert dist.high == expected_high
+    assert dist.step == step
 
 
 def test_convert_old_distribution_to_new_distribution_noop() -> None:
