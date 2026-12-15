@@ -256,7 +256,7 @@ For general guidelines on how to contribute to the project, take a look at [CONT
 If you use Optuna in one of your research projects, please cite [our KDD paper](https://doi.org/10.1145/3292500.3330701) "Optuna: A Next-generation Hyperparameter Optimization Framework":
 
 <details open>
-<summary>BibTeX</summary>
+<summary>Optuna BibTeX</summary>
 
 ```bibtex
 @inproceedings{akiba2019optuna,
@@ -265,6 +265,21 @@ If you use Optuna in one of your research projects, please cite [our KDD paper](
   booktitle={The 25th ACM SIGKDD International Conference on Knowledge Discovery \& Data Mining},
   pages={2623--2631},
   year={2019}
+}
+```
+</details>
+
+If you use `GPSampler` in one of your research projects, please also cite the following paper:
+
+<details>
+<summary>GPSampler BibTeX</summary>
+
+```bibtex
+@article{watanabe2026gpsampler,
+  title={{Optuna GPSampler}: Fast yet High-Performing {G}aussian Process-Based {B}ayesian Optimization},
+  author={Watanabe, Shuhei and Baba, Kaito and Sawada, Eri and Wang, Yunzhuo and Ozaki, Yoshihiko and Shibata, Masashi},
+  journal={arXiv preprint arXiv:2612.21793},
+  year={2026}
 }
 ```
 </details>

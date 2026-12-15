@@ -74,47 +74,10 @@ class GPSampler(BaseSampler):
         This sampler requires ``scipy`` and ``torch`` (the CPU version is sufficient).
         You can install these dependencies with ``pip install scipy torch``.
 
-    This sampler fits a Gaussian process (GP) to the objective function and optimizes
-    the acquisition function to suggest the next parameters.
+    Please refer to the following paper to learn the our design and algorithm choices:
 
-    The current implementation uses Matern kernel with nu=2.5 (twice differentiable) with automatic
-    relevance determination (ARD) for the length scale of each parameter.
-    The hyperparameters of the kernel are obtained by maximizing the marginal log-likelihood of the
-    hyperparameters given the past trials.
-    To prevent overfitting, Gamma prior is introduced for kernel scale and noise variance and
-    a hand-crafted prior is introduced for inverse squared lengthscales.
-
-    As an acquisition function, we use:
-
-    - log expected improvement (logEI) for single-objective optimization,
-    - log expected hypervolume improvement (logEHVI) for multi-objective optimization,
-    - log constrained expected improvement (logCEI) for single-objective constrained optimization,
-    - log constrained expected hypervolume improvement (logCEHVI) for multi-objective constrained
-      optimization,
-    - q-batch log expected improvement (qLogEI) for single-objective optimization with
-      running trials, and
-    - q-batch log expected hypervolume improvement (qLogEHVI) for multi-objective
-      optimization with running trials, and
-    - q-batch log constrained expected improvement (qLogCEI) for
-      single-objective constrained optimization with running trials, and
-    - q-batch constrained log expected hypervolume improvement (qLogCEHVI) for
-      multi-objective constrained optimization with running trials.
-
-    Note that we adopt a sequential greedy selection for batch candidates instead of joint
-    optimization and constrained optimization refers to optimization with black-box inequalities.
-    The constrained acquisition functions assume the independence between each constraint and
-    objective, computing the summation of objective acquisition function and the logarithm of
-    the feasible probability.
-
-    For further information about these acquisition functions, please refer to the following
-    papers:
-
-    - `Unexpected Improvements to Expected Improvement for Bayesian Optimization
-      <https://arxiv.org/abs/2310.20708>`__
-    - `Differentiable Expected Hypervolume Improvement for Parallel Multi-Objective Bayesian
-      Optimization <https://arxiv.org/abs/2006.05078>`__
-    - `Bayesian Optimization with Inequality Constraints
-      <https://proceedings.mlr.press/v32/gardner14.pdf>`__
+    - `Optuna GPSampler: Fast yet High-Performing Gaussian Process-Based Bayesian Optimization
+      <https://arxiv.org/abs/2612.21793>`__
 
     Please also check our articles:
 
@@ -125,39 +88,8 @@ class GPSampler(BaseSampler):
       <https://medium.com/optuna/optuna-v4-2-gaussian-process-based-sampler-can-now-handle-inequality-constraints-a4f68e8ee810>`__
     - `Introducing Optuna's Native GPSampler
       <https://medium.com/optuna/introducing-optunas-native-gpsampler-0aa9aa3b4840>`__
-
-    The optimization of the acquisition function is performed via:
-
-    1. Collect the best param from the past trials,
-    2. Collect ``n_preliminary_samples`` points using Quasi-Monte Carlo (QMC) sampling,
-    3. Choose the best point from the collected points,
-    4. Choose ``n_local_search - 2`` points from the collected points using the roulette
-       selection,
-    5. Perform a local search for each chosen point as an initial point, and
-    6. Return the point with the best acquisition function value as the next parameter.
-
-    Decoupled optimizer update with a batched evaluation is employed to perform a batch of local
-    searches simultaneously, specifically speeding up Step 5 above.
-
-    The following paper details the methodology:
-
     - `Batch Acquisition Function Evaluations and Decouple Optimizer Updates for Faster Bayesian
       Optimization <https://arxiv.org/abs/2511.13625>`__
-
-    Note that the procedures for non single-objective optimization setups are slightly different
-    from the single-objective version described above, but we omit the descriptions for the others
-    for brevity.
-
-    The local search iteratively optimizes the acquisition function by repeating:
-
-    1. Gradient ascent using l-BFGS-B for continuous parameters, and
-    2. Line search or exhaustive search for each discrete parameter independently.
-
-    The local search is terminated if the routine stops updating the best parameter set or the
-    maximum number of iterations is reached.
-
-    We use line search instead of rounding the results from the continuous optimization since EI
-    typically yields a high value between one grid and its adjacent grid.
 
     .. admonition:: Linux runtime performance note
 
