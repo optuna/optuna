@@ -134,7 +134,9 @@ class RDBStorage(BaseStorage, BaseHeartbeat):
 
     Args:
         url:
-            URL of the storage.
+            URL of the storage. Optuna replaces ``{SCHEMA_VERSION}`` with the current schema
+            version. Double any literal braces in the URL. For example,
+            ``sqlite:///study_{{0}}.db`` opens the file ``study_{0}.db``.
         engine_kwargs:
             A dictionary of keyword arguments that is passed to
             `sqlalchemy.engine.create_engine`_ function.
