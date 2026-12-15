@@ -74,7 +74,7 @@ class GPSampler(BaseSampler):
         This sampler requires ``scipy`` and ``torch`` (the CPU version is sufficient).
         You can install these dependencies with ``pip install scipy torch``.
 
-    Please refer to the following paper to learn the our design and algorithm choices:
+    Please refer to the following paper to learn our design and algorithm choices:
 
     - `Optuna GPSampler: Fast yet High-Performing Gaussian Process-Based Bayesian Optimization
       <https://arxiv.org/abs/2612.21793>`__
