@@ -505,6 +505,13 @@ def test_int_init_error() -> None:
     with pytest.raises(ValueError):
         distributions.IntDistribution(low=1, high=10, step=cast(int, float("nan")))
 
+    # np.float32 is not a Python float, so it needs the same finite check.
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.float32("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.float32("nan")))
+
 
 def test_float_init_error() -> None:
     # Empty distributions cannot be instantiated.
