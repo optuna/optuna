@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import random
+import re
 import sqlite3
 import time
 from typing import Any
@@ -1001,7 +1002,13 @@ class RDBStorage(BaseStorage, BaseHeartbeat):
 
     @staticmethod
     def _fill_storage_url_template(template: str) -> str:
-        return template.format(SCHEMA_VERSION=models.SCHEMA_VERSION)
+        return re.sub(
+            r"\{\{SCHEMA_VERSION\}\}|\{SCHEMA_VERSION\}",
+            lambda m: (
+                "{SCHEMA_VERSION}" if m.group(0).startswith("{{") else str(models.SCHEMA_VERSION)
+            ),
+            template,
+        )
 
     def remove_session(self) -> None:
         """Removes the current session.
