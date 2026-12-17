@@ -75,8 +75,10 @@ def _create_scoped_session(
     ignore_integrity_error: bool = False,
 ) -> Generator["sqlalchemy_orm.Session", None, None]:
     session = scoped_session()
+    committing = False
     try:
         yield session
+        committing = True
         session.commit()
     except sqlalchemy_exc.IntegrityError as e:
         session.rollback()
@@ -90,11 +92,14 @@ def _create_scoped_session(
             raise
     except sqlalchemy_exc.SQLAlchemyError as e:
         session.rollback()
-        message = (
-            "An exception is raised during the commit. "
-            "This typically happens due to invalid data in the commit, "
-            "e.g. exceeding max length. "
-        )
+        if committing:
+            message = (
+                "An exception is raised during the commit. "
+                "This typically happens due to invalid data in the commit, "
+                "e.g. exceeding max length. "
+            )
+        else:
+            message = "An exception is raised during a database operation."
         raise optuna.exceptions.StorageInternalError(message) from e
     except Exception:
         session.rollback()
