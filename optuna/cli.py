@@ -634,6 +634,12 @@ class _StorageUpgrade(_BaseCommand):
         except sqlalchemy.exc.ArgumentError:
             self.logger.error("Invalid RDBStorage URL.")
             return 1
+        except optuna.exceptions.StorageInternalError:
+            self.logger.error(
+                "Failed to access the storage schema. Please check the storage URL and ensure "
+                "the database has been initialized (e.g., with `optuna create-study`)."
+            )
+            return 1
         current_version = storage.get_current_version()
         head_version = storage.get_head_version()
         known_versions = storage.get_all_versions()

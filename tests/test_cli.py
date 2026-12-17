@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import closing
 import copy
 import json
 import os
+from pathlib import Path
 import platform
 import re
+import sqlite3
 import subprocess
 from subprocess import CalledProcessError
+import sys
 import tempfile
 from typing import Any
 from unittest.mock import MagicMock
@@ -1124,6 +1128,52 @@ def test_storage_upgrade_command_with_invalid_url() -> None:
     command = ["optuna", "storage", "upgrade", "--storage", "invalid-storage-url"]
     with pytest.raises(CalledProcessError):
         subprocess.check_call(command)
+
+
+def test_storage_upgrade_command_with_uninitialized_sqlite(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fresh_db = tmp_path / "fresh.db"
+    monkeypatch.setattr(
+        sys, "argv", ["optuna", "storage", "upgrade", "--storage", f"sqlite:///{fresh_db}"]
+    )
+    with caplog.at_level("ERROR", logger="optuna.cli"):
+        assert optuna.cli.main() == 1
+    assert "Failed to access the storage schema" in caplog.text
+    assert str(fresh_db) not in caplog.text
+
+    with closing(sqlite3.connect(fresh_db)) as conn:
+        tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    assert tables == []
+
+    caplog.clear()
+    unrelated_db = tmp_path / "unrelated.db"
+    with closing(sqlite3.connect(unrelated_db)) as conn:
+        with conn:
+            conn.execute("CREATE TABLE custom_notes (id INTEGER PRIMARY KEY, note TEXT)")
+            conn.execute("INSERT INTO custom_notes (id, note) VALUES (1, 'keep')")
+
+    monkeypatch.setattr(
+        sys, "argv", ["optuna", "storage", "upgrade", "--storage", f"sqlite:///{unrelated_db}"]
+    )
+    with caplog.at_level("ERROR", logger="optuna.cli"):
+        assert optuna.cli.main() == 1
+    assert "Failed to access the storage schema" in caplog.text
+
+    with closing(sqlite3.connect(unrelated_db)) as conn:
+        query = "SELECT name FROM sqlite_master WHERE type='table'"
+        unrelated_tables = {row[0] for row in conn.execute(query)}
+        rows = conn.execute("SELECT id, note FROM custom_notes").fetchall()
+    assert unrelated_tables == {"custom_notes"}
+    assert rows == [(1, "keep")]
+
+    initialized_db = tmp_path / "initialized.db"
+    initialized_storage = RDBStorage(f"sqlite:///{initialized_db}")
+    initialized_storage.engine.dispose()
+    monkeypatch.setattr(
+        sys, "argv", ["optuna", "storage", "upgrade", "--storage", f"sqlite:///{initialized_db}"]
+    )
+    assert optuna.cli.main() == 0
 
 
 parametrize_for_ask = pytest.mark.parametrize(

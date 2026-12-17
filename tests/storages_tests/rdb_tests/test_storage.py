@@ -14,6 +14,7 @@ from unittest.mock import patch
 import warnings
 
 import pytest
+import sqlalchemy
 import sqlalchemy.exc as sqlalchemy_exc
 from sqlalchemy.exc import IntegrityError
 import sqlalchemy.orm as sqlalchemy_orm
@@ -176,6 +177,24 @@ def test_create_scoped_session() -> None:
         with pytest.raises(IntegrityError):
             with _create_scoped_session(storage.scoped_session) as session:
                 session.add(v)
+
+
+def test_create_scoped_session_error_messages() -> None:
+    with create_test_storage() as storage:
+        with pytest.raises(
+            optuna.exceptions.StorageInternalError, match="during a database operation"
+        ):
+            with _create_scoped_session(storage.scoped_session) as session:
+                session.execute(sqlalchemy.text("SELECT * FROM nonexistent_table"))
+
+        with pytest.raises(optuna.exceptions.StorageInternalError, match="during the commit"):
+            with patch.object(
+                sqlalchemy_orm.Session,
+                "commit",
+                side_effect=sqlalchemy_exc.OperationalError("COMMIT", {}, Exception("boom")),
+            ):
+                with _create_scoped_session(storage.scoped_session):
+                    pass
 
 
 def test_upgrade_identity() -> None:
