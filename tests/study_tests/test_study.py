@@ -1780,6 +1780,16 @@ def test_set_invalid_metric_names() -> None:
         study.set_metric_names(metric_names)
 
 
+def test_set_duplicate_metric_names_raises() -> None:
+    study = create_study(directions=["minimize", "minimize"])
+    study.set_metric_names(["train", "val"])
+
+    with pytest.raises(ValueError, match="unique"):
+        study.set_metric_names(["score", "score"])
+
+    assert study.metric_names == ["train", "val"]
+
+
 def test_get_metric_names() -> None:
     study = create_study()
     assert study.metric_names is None
