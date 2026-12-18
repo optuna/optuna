@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
 import threading
@@ -280,9 +280,10 @@ class QMCSampler(BaseSampler):
         stepped_float_grids = {}
         for name, dist in search_space.items():
             if isinstance(dist, FloatDistribution) and dist.step is not None:
-                low = Decimal(str(dist.low))
-                step = Decimal(str(dist.step))
-                count = int(round((Decimal(str(dist.high)) - low) / step)) + 1
+                # Use exact decimal ratios without inheriting the caller's Decimal context.
+                low = Fraction(str(dist.low))
+                step = Fraction(str(dist.step))
+                count = round((Fraction(str(dist.high)) - low) / step) + 1
                 stepped_float_grids[name] = (low, step, count)
         # Bin stepped floats in unit space to avoid rounding an affine-transformed midpoint.
         pseudo_stepped_float_space = {

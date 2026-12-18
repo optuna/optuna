@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter
+from decimal import Inexact
+from decimal import localcontext
 from typing import Any
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -341,6 +343,27 @@ def test_qmc_sampler_suggest_float_balanced(
     assert Counter(t.params["x"] for t in study.trials[1:]) == dict.fromkeys(values, 1)
     study.optimize(objective, n_trials=12)
     assert Counter(t.params["x"] for t in study.trials[1:]) == dict.fromkeys(values, 4)
+
+
+@pytest.mark.parametrize("trap_inexact", [False, True])
+def test_qmc_stepped_float_ignores_ambient_decimal_context(trap_inexact: bool) -> None:
+    sampler = _init_QMCSampler_without_exp_warning(qmc_type="sobol", scramble=False)
+    study = optuna.create_study(sampler=sampler)
+    distribution = optuna.distributions.FloatDistribution(1.2345, 1.2348, step=0.0001)
+    study.add_trial(
+        optuna.trial.create_trial(params={"x": 1.2345}, distributions={"x": distribution}, value=0)
+    )
+
+    samples = []
+    with localcontext() as context:
+        context.prec = 3
+        context.traps[Inexact] = trap_inexact
+        for _ in range(4):
+            trial = study.ask({"x": distribution})
+            samples.append(trial.params["x"])
+            study.tell(trial, 0)
+
+    assert sorted(samples) == [1.2345, 1.2346, 1.2347, 1.2348]
 
 
 def test_sample_relative_categorical_single_choice() -> None:
