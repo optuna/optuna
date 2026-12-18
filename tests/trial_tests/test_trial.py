@@ -696,18 +696,27 @@ def test_persisted_param() -> None:
 
     with NamedTemporaryFilePool() as fp:
         storage = f"sqlite:///{fp.name}"
-        study = create_study(storage=storage, study_name=study_name)
-        assert isinstance(study._storage, storages._CachedStorage), "Pre-condition."
+        created_study = create_study(storage=storage, study_name=study_name)
+        loaded_study: Study | None = None
+        try:
+            assert isinstance(created_study._storage, storages._CachedStorage), "Pre-condition."
 
-        # Test more than one trial. The `_CachedStorage` does a cache miss for the first trial and
-        # thus behaves differently for the first trial in comparisons to the following.
-        for _ in range(3):
-            trial = study.ask()
-            trial.suggest_float("x", 0, 1)
+            # Test more than one trial. The `_CachedStorage` does a cache miss for the first trial
+            # and thus behaves differently for the first trial in comparisons to the following.
+            for _ in range(3):
+                trial = created_study.ask()
+                trial.suggest_float("x", 0, 1)
 
-        study = load_study(storage=storage, study_name=study_name)
+            loaded_study = load_study(storage=storage, study_name=study_name)
 
-        assert all("x" in t.params for t in study.trials)
+            assert all("x" in t.params for t in loaded_study.trials)
+        finally:
+            if isinstance(created_study._storage, storages._CachedStorage):
+                created_study._storage._backend.engine.dispose()
+            if loaded_study is not None and isinstance(
+                loaded_study._storage, storages._CachedStorage
+            ):
+                loaded_study._storage._backend.engine.dispose()
 
 
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)

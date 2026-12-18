@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from datetime import datetime
 
 import pytest
@@ -23,10 +24,15 @@ from optuna.trial import TrialState
 
 
 @pytest.fixture
-def session() -> Session:
+def session() -> Generator[Session, None, None]:
     engine = create_engine("sqlite:///:memory:")
     BaseModel.metadata.create_all(engine)
-    return Session(bind=engine)
+    session = Session(bind=engine)
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()
 
 
 class TestStudyDirectionModel:
