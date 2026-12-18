@@ -521,6 +521,10 @@ def test_float_init_error() -> None:
     with pytest.raises(ValueError):
         distributions.FloatDistribution(low=1.0, high=100.0, step=-1)
 
+    # The span of two finite bounds must fit in a float.
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=-1.7e308, high=1.7e308)
+
 
 def test_categorical_init_error() -> None:
     with pytest.raises(ValueError):

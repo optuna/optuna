@@ -148,6 +148,9 @@ class FloatDistribution(BaseDistribution):
         if log and low <= 0.0:
             raise ValueError(f"`low > 0` must hold for `log=True`, but got ({low=}, {high=}).")
 
+        if math.isfinite(low) and math.isfinite(high) and math.isinf(high - low):
+            raise ValueError(f"`high - low` must not overflow, but got ({low=}, {high=}).")
+
         if step is not None and step <= 0:
             raise ValueError(f"`step > 0` must hold, but got {step=}.")
 
