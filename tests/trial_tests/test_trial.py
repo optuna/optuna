@@ -475,6 +475,18 @@ def test_enqueued_params_match_stored_params(storage_mode: str) -> None:
 
 
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)
+def test_suggest_int_large_singleton(storage_mode: str) -> None:
+    # Integers above 2**53 cannot be represented exactly as floats.
+    value = 2**53 + 1
+    with StorageSupplier(storage_mode) as storage:
+        study = create_study(storage=storage)
+        trial = study.ask()
+
+        assert trial.suggest_int("x", value, value) == value
+        assert trial.params["x"] == value
+
+
+@pytest.mark.parametrize("storage_mode", STORAGE_MODES)
 def test_suggest_int_log_invalid_range(storage_mode: str) -> None:
     sampler = samplers.RandomSampler()
     with StorageSupplier(storage_mode) as storage:
