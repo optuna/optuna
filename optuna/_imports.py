@@ -72,7 +72,9 @@ class _DeferredImportExceptionContextManager:
             else:
                 assert False
 
-            self._deferred = (exc_value, message)
+            # A module can keep this exception for the lifetime of the process. Its traceback
+            # would also retain the caller's frame and any objects it later stores there.
+            self._deferred = (exc_value.with_traceback(None), message)
             return True
         return None
 
