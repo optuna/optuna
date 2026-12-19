@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import UserDict
 import copy
 import math
+import numbers
 from typing import Any
 from typing import overload
 from typing import TYPE_CHECKING
@@ -625,6 +626,16 @@ class Trial(BaseTrial):
             # `param_value` is validated here (invalid value like `np.nan` raises ValueError).
             param_value_in_internal_repr = distribution.to_internal_repr(param_value)
             storage.set_trial_param(trial_id, name, param_value_in_internal_repr, distribution)
+            # Normalize the value so that the returned value and `Trial.params` agree with what
+            # is stored, e.g., an enqueued int for `suggest_float` becomes a float. Integers are
+            # converted directly, since the float internal representation loses precision for
+            # integers larger than 2**53.
+            if isinstance(distribution, IntDistribution) and isinstance(
+                param_value, numbers.Integral
+            ):
+                param_value = int(param_value)
+            else:
+                param_value = distribution.to_external_repr(param_value_in_internal_repr)
 
             self._cached_frozen_trial.distributions[name] = distribution
             self._cached_frozen_trial.params[name] = param_value
