@@ -155,8 +155,12 @@ def test_optimize_trivial_in_memory_resume() -> None:
 
 def test_optimize_trivial_rdb_resume_study() -> None:
     study = create_study(storage="sqlite:///:memory:")
-    study.optimize(func, n_trials=NUM_MINIMAL_TRIALS)
-    check_study(study)
+    try:
+        study.optimize(func, n_trials=NUM_MINIMAL_TRIALS)
+        check_study(study)
+    finally:
+        if isinstance(study._storage, optuna.storages._CachedStorage):
+            study._storage._backend.engine.dispose()
 
 
 def test_optimize_with_direction() -> None:

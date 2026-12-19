@@ -62,17 +62,25 @@ class TestStorage(StorageTestCase):
 
         restored_storage = pickle.loads(pickle.dumps(storage))
 
-        storage_system_attrs = storage.get_study_system_attrs(study_id)
-        restored_storage_system_attrs = restored_storage.get_study_system_attrs(study_id)
-        assert storage_system_attrs == restored_storage_system_attrs == {"key": "pickle"}
+        try:
+            storage_system_attrs = storage.get_study_system_attrs(study_id)
+            restored_storage_system_attrs = restored_storage.get_study_system_attrs(study_id)
+            assert storage_system_attrs == restored_storage_system_attrs == {"key": "pickle"}
 
-        if isinstance(storage, RDBStorage):
-            assert storage.url == restored_storage.url
-            assert storage.engine_kwargs == restored_storage.engine_kwargs
-            assert storage.skip_compatibility_check == restored_storage.skip_compatibility_check
-            assert storage.engine != restored_storage.engine
-            assert storage.scoped_session != restored_storage.scoped_session
-            assert storage._version_manager != restored_storage._version_manager
+            if isinstance(storage, RDBStorage):
+                assert storage.url == restored_storage.url
+                assert storage.engine_kwargs == restored_storage.engine_kwargs
+                assert (
+                    storage.skip_compatibility_check == restored_storage.skip_compatibility_check
+                )
+                assert storage.engine != restored_storage.engine
+                assert storage.scoped_session != restored_storage.scoped_session
+                assert storage._version_manager != restored_storage._version_manager
+        finally:
+            if isinstance(restored_storage, RDBStorage):
+                restored_storage.engine.dispose()
+            elif isinstance(restored_storage, _CachedStorage):
+                restored_storage._backend.engine.dispose()
 
 
 @pytest.mark.parametrize("trial_number", [-1, -2])
@@ -88,7 +96,14 @@ def test_get_trial_id_rejects_negative_number(storage: BaseStorage, trial_number
 
 def test_get_storage() -> None:
     assert isinstance(optuna.storages.get_storage(None), InMemoryStorage)
-    assert isinstance(optuna.storages.get_storage("sqlite:///:memory:"), _CachedStorage)
+    storage = optuna.storages.get_storage("sqlite:///:memory:")
+    try:
+        assert isinstance(storage, _CachedStorage)
+    finally:
+        if isinstance(storage, _CachedStorage):
+            storage._backend.engine.dispose()
+        elif isinstance(storage, RDBStorage):
+            storage.engine.dispose()
 
 
 def test_get_trials_included_trial_ids() -> None:

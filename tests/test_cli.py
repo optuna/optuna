@@ -1064,7 +1064,11 @@ def test_check_storage_url() -> None:
 def test_get_storage_without_storage_class(mock_redis: MagicMock) -> None:
     with tempfile.NamedTemporaryFile(suffix=".db") as fp:
         storage = optuna.cli._get_storage(f"sqlite:///{fp.name}", storage_class=None)
-        assert isinstance(storage, RDBStorage)
+        try:
+            assert isinstance(storage, RDBStorage)
+        finally:
+            if isinstance(storage, RDBStorage):
+                storage.engine.dispose()
 
     with tempfile.NamedTemporaryFile(suffix=".log") as fp:
         storage = optuna.cli._get_storage(fp.name, storage_class=None)
@@ -1085,7 +1089,11 @@ def test_get_storage_without_storage_class(mock_redis: MagicMock) -> None:
 def test_get_storage_with_storage_class(mock_redis: MagicMock) -> None:
     with tempfile.NamedTemporaryFile(suffix=".db") as fp:
         storage = optuna.cli._get_storage(f"sqlite:///{fp.name}", storage_class=None)
-        assert isinstance(storage, RDBStorage)
+        try:
+            assert isinstance(storage, RDBStorage)
+        finally:
+            if isinstance(storage, RDBStorage):
+                storage.engine.dispose()
 
     with tempfile.NamedTemporaryFile(suffix=".log") as fp:
         storage = optuna.cli._get_storage(fp.name, storage_class="JournalFileBackend")
