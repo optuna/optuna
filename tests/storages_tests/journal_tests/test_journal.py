@@ -336,3 +336,17 @@ def test_ignore_discard_trial_operation() -> None:
 
         trials = storage.get_all_trials(study._study_id)
         assert trial2.number in [t.number for t in trials]
+        
+
+@pytest.mark.parametrize("log_storage_type,grace_period", LOG_STORAGE_WITH_PARAMETER)
+def test_append_empty_logs(log_storage_type: str, grace_period: int | None) -> None:
+    record = {"key": "value"}
+
+    with JournalLogStorageSupplier(log_storage_type, grace_period) as storage:
+        storage.append_logs([])
+        assert list(storage.read_logs(0)) == []
+
+        storage.append_logs([record])
+        storage.append_logs([])
+        storage.append_logs([record])
+        assert list(storage.read_logs(0)) == [record, record]
