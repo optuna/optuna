@@ -423,6 +423,9 @@ class RDBStorage(BaseStorage, BaseHeartbeat):
                 .all()
             )
 
+            if not studies:
+                return []
+
             _directions = defaultdict(list)
             for direction_model in session.query(models.StudyDirectionModel).all():
                 _directions[direction_model.study_id].append(direction_model.direction)
