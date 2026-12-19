@@ -336,7 +336,7 @@ def test_ignore_discard_trial_operation() -> None:
 
         trials = storage.get_all_trials(study._study_id)
         assert trial2.number in [t.number for t in trials]
-        
+
 
 @pytest.mark.parametrize("log_storage_type,grace_period", LOG_STORAGE_WITH_PARAMETER)
 def test_append_empty_logs(log_storage_type: str, grace_period: int | None) -> None:
