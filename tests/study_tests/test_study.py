@@ -1619,6 +1619,78 @@ def test_tell_invalid() -> None:
         study.tell("1", 1.0)  # type: ignore
 
 
+def test_tell_str_and_bytes_values() -> None:
+    study = create_study()
+
+    # Numeric strings are cast to float instead of being iterated as a Sequence or failing isnan.
+    trial = study.tell(study.ask(), "1.5")  # type: ignore[arg-type]
+    assert trial.state == TrialState.COMPLETE
+    assert trial.value == 1.5
+
+    trial = study.tell(study.ask(), ["2.5"])  # type: ignore[list-item]
+    assert trial.state == TrialState.COMPLETE
+    assert trial.value == 2.5
+
+    # NaN strings fail cleanly instead of raising TypeError inside math.isnan.
+    with pytest.warns(UserWarning, match="The value nan is not acceptable"):
+        trial = study.tell(study.ask(), "nan")  # type: ignore[arg-type]
+    assert trial.state == TrialState.FAIL
+    assert trial.values is None
+
+    with pytest.warns(UserWarning, match="The value nan is not acceptable"):
+        trial = study.tell(study.ask(), ["nan"])  # type: ignore[list-item]
+    assert trial.state == TrialState.FAIL
+    assert trial.values is None
+
+    with pytest.raises(ValueError, match="The value nan is not acceptable"):
+        study.tell(study.ask(), "nan", state=TrialState.COMPLETE)  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match="The value nan is not acceptable"):
+        study.tell(study.ask(), ["nan"], state=TrialState.COMPLETE)  # type: ignore[list-item]
+
+    # Non-numeric bytes/bytearray/str are treated as a single value, not unpacked into elements.
+    with pytest.warns(UserWarning, match="could not be cast to float"):
+        trial = study.tell(study.ask(), b"a")  # type: ignore[arg-type]
+    assert trial.state == TrialState.FAIL
+    assert trial.values is None
+
+    with pytest.warns(UserWarning, match="could not be cast to float"):
+        trial = study.tell(study.ask(), bytearray(b"a"))  # type: ignore[arg-type]
+    assert trial.state == TrialState.FAIL
+    assert trial.values is None
+
+    with pytest.warns(UserWarning, match="The value 'abc' could not be cast to float"):
+        trial = study.tell(study.ask(), "abc")  # type: ignore[arg-type]
+    assert trial.state == TrialState.FAIL
+    assert trial.values is None
+
+    # Multi-objective studies do not unpack str/bytes into per-character or per-byte objectives.
+    study_mo = create_study(directions=["minimize", "maximize"])
+    trial_mo = study_mo.tell(study_mo.ask(), ["1.0", "2.0"])  # type: ignore[list-item]
+    assert trial_mo.state == TrialState.COMPLETE
+    assert trial_mo.values == [1.0, 2.0]
+
+    with pytest.warns(UserWarning, match="did not match the number of the objectives 2"):
+        trial_mo = study_mo.tell(study_mo.ask(), "12")  # type: ignore[arg-type]
+    assert trial_mo.state == TrialState.FAIL
+    assert trial_mo.values is None
+
+    with pytest.warns(UserWarning, match="could not be cast to float"):
+        trial_mo = study_mo.tell(study_mo.ask(), b"ab")  # type: ignore[arg-type]
+    assert trial_mo.state == TrialState.FAIL
+    assert trial_mo.values is None
+
+    # study.optimize handles float-castable and NaN strings via _tell_with_warning cleanly.
+    opt_study = create_study()
+    opt_study.optimize(lambda _: "1.5", n_trials=1)  # type: ignore[arg-type, return-value]
+    assert opt_study.trials[0].state == TrialState.COMPLETE
+    assert opt_study.trials[0].value == 1.5
+
+    opt_study.optimize(lambda _: ["nan"], n_trials=1)  # type: ignore[arg-type, list-item]
+    assert opt_study.trials[1].state == TrialState.FAIL
+    assert opt_study.trials[1].values is None
+
+
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)
 @pytest.mark.parametrize("trial_number", [-1, -2])
 def test_tell_rejects_negative_number(storage_mode: str, trial_number: int) -> None:
