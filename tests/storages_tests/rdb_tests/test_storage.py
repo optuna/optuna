@@ -14,6 +14,7 @@ from unittest.mock import patch
 import warnings
 
 import pytest
+from sqlalchemy import event
 import sqlalchemy.exc as sqlalchemy_exc
 from sqlalchemy.exc import IntegrityError
 import sqlalchemy.orm as sqlalchemy_orm
@@ -56,6 +57,14 @@ def create_test_storage(
         yield storage
     finally:
         storage.engine.dispose()
+
+
+def test_get_all_studies_empty_storage() -> None:
+    with create_test_storage() as storage:
+        executions = Mock()
+        event.listen(storage.engine, "before_cursor_execute", executions)
+        assert storage.get_all_studies() == []
+        executions.assert_called_once()
 
 
 def test_init() -> None:
