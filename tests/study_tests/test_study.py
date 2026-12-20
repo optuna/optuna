@@ -1690,6 +1690,19 @@ def test_tell_str_and_bytes_values() -> None:
     assert opt_study.trials[1].state == TrialState.FAIL
     assert opt_study.trials[1].values is None
 
+    # Integers too large to convert to float fail cleanly instead of raising OverflowError.
+    with pytest.warns(UserWarning, match="could not be cast to float"):
+        trial_overflow = study.tell(study.ask(), 10**400)
+    assert trial_overflow.state == TrialState.FAIL
+    assert trial_overflow.values is None
+
+    with pytest.raises(ValueError, match="could not be cast to float"):
+        study.tell(study.ask(), [10**400], state=TrialState.COMPLETE)
+
+    opt_study.optimize(lambda _: 10**400, n_trials=1)
+    assert opt_study.trials[2].state == TrialState.FAIL
+    assert opt_study.trials[2].values is None
+
 
 @pytest.mark.parametrize("storage_mode", STORAGE_MODES)
 @pytest.mark.parametrize("trial_number", [-1, -2])

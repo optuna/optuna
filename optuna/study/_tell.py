@@ -63,7 +63,7 @@ def _check_values_are_feasible(study: Study, values: Sequence[Any]) -> str | Non
     for v in values:
         try:
             v_float = float(v)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             errors.append(f"The value {repr(v)} could not be cast to float")
             continue
         if math.isnan(v_float):
