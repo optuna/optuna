@@ -107,15 +107,85 @@ def test_init_url_template() -> None:
             "sqlite:///study_{0}_{SCHEMA_VERSION}.db",
             f"sqlite:///study_{{0}}_{SCHEMA_VERSION}.db",
         ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{{SCHEMA_VERSION}}}}.db",
+            "sqlite:///optuna_{{SCHEMA_VERSION}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{{{SCHEMA_VERSION}}}}}.db",
+            f"sqlite:///optuna_{{{{{SCHEMA_VERSION}}}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION}}}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}.db",
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION:04d}}}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION:04d}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{SCHEMA_VERSION:04d}}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!s}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!s}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!r}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!r}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!s:>4}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!s:>4}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION:{w}}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION:{w}}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION[0]}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION[0]}.db",
+        ),
     ],
 )
 def test_fill_storage_url_template_literal_braces(template: str, expected: str) -> None:
     assert RDBStorage._fill_storage_url_template(template) == expected
 
 
-@pytest.mark.parametrize("suffix", ["{}", "{0}", "{tenant}", "{{SCHEMA_VERSION}}"])
-def test_init_url_with_literal_braces(suffix: str) -> None:
-    expected_suffix = "{SCHEMA_VERSION}.db" if suffix == "{{SCHEMA_VERSION}}" else f"{suffix}.db"
+def test_fill_storage_url_template_invalid_format_spec() -> None:
+    with pytest.raises(ValueError):
+        RDBStorage._fill_storage_url_template("sqlite:///optuna_{SCHEMA_VERSION:invalid}.db")
+
+
+@pytest.mark.parametrize(
+    ("suffix", "expected_suffix"),
+    [
+        ("{}", "{}.db"),
+        ("{0}", "{0}.db"),
+        ("{tenant}", "{tenant}.db"),
+        ("{{SCHEMA_VERSION}}", "{SCHEMA_VERSION}.db"),
+        ("{{{SCHEMA_VERSION}}}", f"{{{SCHEMA_VERSION}}}.db"),
+        ("{SCHEMA_VERSION:04d}", f"{SCHEMA_VERSION:04d}.db"),
+    ],
+)
+def test_init_url_with_literal_braces(suffix: str, expected_suffix: str) -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         db_path = os.path.join(tmpdir, f"study_{suffix}.db")
         with create_test_storage(f"sqlite:///{db_path}") as storage:

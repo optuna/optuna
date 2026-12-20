@@ -1002,13 +1002,31 @@ class RDBStorage(BaseStorage, BaseHeartbeat):
 
     @staticmethod
     def _fill_storage_url_template(template: str) -> str:
-        return re.sub(
-            r"\{\{SCHEMA_VERSION\}\}|\{SCHEMA_VERSION\}",
-            lambda m: (
-                "{SCHEMA_VERSION}" if m.group(0).startswith("{{") else str(models.SCHEMA_VERSION)
-            ),
-            template,
-        )
+        def _replace(m: re.Match[str]) -> str:
+            left = len(m.group(1))
+            right = len(m.group(3))
+            inner = m.group(2)
+            if left % 2 == 1 and right % 2 == 1:
+                rest = inner[len("SCHEMA_VERSION") :]
+                conversion = ""
+                if rest.startswith("!"):
+                    conversion = rest[1]
+                    rest = rest[2:]
+                spec = rest[1:] if rest.startswith(":") else ""
+                value: object = models.SCHEMA_VERSION
+                if conversion == "r":
+                    value = repr(value)
+                elif conversion == "s":
+                    value = str(value)
+                elif conversion == "a":
+                    value = ascii(value)
+                formatted = format(value, spec)
+                return "{" * (left // 2) + formatted + "}" * (right // 2)
+            if left % 2 == 0 and right % 2 == 0:
+                return "{" * (left // 2) + inner + "}" * (right // 2)
+            return m.group(0)
+
+        return re.sub(r"(\{+)(SCHEMA_VERSION(?:![rsa])?(?::[^{}]*)?)(\}+)", _replace, template)
 
     def remove_session(self) -> None:
         """Removes the current session.
