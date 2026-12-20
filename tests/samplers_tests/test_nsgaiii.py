@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from typing import Literal
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import warnings
@@ -627,7 +628,9 @@ def test_niching_unexpected_target_population_size() -> None:
         ["maximize", "minimize"],
     ],
 )
-def test_elite_population_selection_respects_directions(directions: list[str]) -> None:
+def test_elite_population_selection_respects_directions(
+    directions: list[Literal["minimize", "maximize"]],
+) -> None:
     pts = [
         [7.74, 4.39],
         [8.59, 6.97],
