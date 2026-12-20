@@ -15,6 +15,23 @@ _INTEGRATION_IMPORT_ERROR_TEMPLATE = (
 )
 
 
+def _clear_tracebacks(error: BaseException) -> None:
+    # Both links can retain the caller's frame, even when the context is suppressed.
+    # Follow each exception once because the links can form cycles.
+    pending = [error]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        current.with_traceback(None)
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+
+
 class _DeferredImportExceptionContextManager:
     """Context manager to defer exceptions from imports.
 
@@ -72,6 +89,8 @@ class _DeferredImportExceptionContextManager:
             else:
                 assert False
 
+            # A module can keep this exception for the lifetime of the process.
+            _clear_tracebacks(exc_value)
             self._deferred = (exc_value, message)
             return True
         return None
