@@ -89,6 +89,116 @@ def test_init_url_template() -> None:
             assert storage.engine.url.database.endswith(str(SCHEMA_VERSION))
 
 
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("sqlite:///optuna_{SCHEMA_VERSION}.db", f"sqlite:///optuna_{SCHEMA_VERSION}.db"),
+        ("sqlite:///optuna_{{SCHEMA_VERSION}}.db", "sqlite:///optuna_{SCHEMA_VERSION}.db"),
+        ("sqlite:///study_{}.db", "sqlite:///study_{}.db"),
+        ("sqlite:///study_{0}.db", "sqlite:///study_{0}.db"),
+        ("sqlite:///study_{tenant}.db", "sqlite:///study_{tenant}.db"),
+        ("sqlite:///study_{.db", "sqlite:///study_{.db"),
+        ("sqlite:///study_}.db", "sqlite:///study_}.db"),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION.__class__.__name__}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION.__class__.__name__}.db",
+        ),
+        (
+            "sqlite:///study_{0}_{SCHEMA_VERSION}.db",
+            f"sqlite:///study_{{0}}_{SCHEMA_VERSION}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{{SCHEMA_VERSION}}}}.db",
+            "sqlite:///optuna_{{SCHEMA_VERSION}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{{{SCHEMA_VERSION}}}}}.db",
+            f"sqlite:///optuna_{{{{{SCHEMA_VERSION}}}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION}}}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}.db",
+            "sqlite:///optuna_{{{SCHEMA_VERSION}}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+        ),
+        (
+            "sqlite:///optuna_{{{SCHEMA_VERSION:04d}}}.db",
+            f"sqlite:///optuna_{{{SCHEMA_VERSION:04d}}}.db",
+        ),
+        (
+            "sqlite:///optuna_{{SCHEMA_VERSION:04d}}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION:04d}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!s}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!s}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!r}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!r}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION!s:>4}.db",
+            f"sqlite:///optuna_{SCHEMA_VERSION!s:>4}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION:{w}}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION:{w}}.db",
+        ),
+        (
+            "sqlite:///optuna_{SCHEMA_VERSION[0]}.db",
+            "sqlite:///optuna_{SCHEMA_VERSION[0]}.db",
+        ),
+    ],
+)
+def test_fill_storage_url_template_literal_braces(template: str, expected: str) -> None:
+    assert RDBStorage._fill_storage_url_template(template) == expected
+
+
+def test_fill_storage_url_template_invalid_format_spec() -> None:
+    with pytest.raises(ValueError):
+        RDBStorage._fill_storage_url_template("sqlite:///optuna_{SCHEMA_VERSION:invalid}.db")
+
+
+@pytest.mark.parametrize(
+    ("suffix", "expected_suffix"),
+    [
+        ("{}", "{}.db"),
+        ("{0}", "{0}.db"),
+        ("{tenant}", "{tenant}.db"),
+        ("{{SCHEMA_VERSION}}", "{SCHEMA_VERSION}.db"),
+        ("{{{SCHEMA_VERSION}}}", f"{{{SCHEMA_VERSION}}}.db"),
+        ("{SCHEMA_VERSION:04d}", f"{SCHEMA_VERSION:04d}.db"),
+    ],
+)
+def test_init_url_with_literal_braces(suffix: str, expected_suffix: str) -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = os.path.join(tmpdir, f"study_{suffix}.db")
+        with create_test_storage(f"sqlite:///{db_path}") as storage:
+            try:
+                assert storage.engine.url.database is not None
+                assert storage.engine.url.database.endswith(expected_suffix)
+                study = create_study(storage=storage, study_name="literal-braces")
+                study.tell(study.ask(), 1.25)
+                assert load_study(storage=storage, study_name="literal-braces").best_value == 1.25
+            finally:
+                storage.remove_session()
+
+
 def test_init_url_that_contains_percent_character() -> None:
     # Alembic's ini file regards '%' as the special character for variable expansion.
     # We checks `RDBStorage` does not raise an error even if a storage url contains the character.
