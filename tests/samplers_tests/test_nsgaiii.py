@@ -11,6 +11,7 @@ import pytest
 
 import optuna
 from optuna.samplers import BaseSampler
+from optuna.samplers._lazy_random_state import LazyRandomState
 from optuna.samplers._nsgaiii._elite_population_selection_strategy import (
     _associate_individuals_with_reference_points,
 )
@@ -24,6 +25,9 @@ from optuna.samplers._nsgaiii._elite_population_selection_strategy import (
 )
 from optuna.samplers._nsgaiii._elite_population_selection_strategy import (
     _preserve_niche_individuals,
+)
+from optuna.samplers._nsgaiii._elite_population_selection_strategy import (
+    NSGAIIIElitePopulationSelectionStrategy,
 )
 from optuna.samplers._nsgaiii._sampler import NSGAIIISampler
 from optuna.samplers.nsgaii import BaseCrossover
@@ -613,3 +617,43 @@ def test_niching_unexpected_target_population_size() -> None:
             np.array([0.0]),
             sampler._rng.rng,
         )
+
+
+@pytest.mark.parametrize(
+    "directions",
+    [
+        ["maximize", "maximize"],
+        ["minimize", "maximize"],
+        ["maximize", "minimize"],
+    ],
+)
+def test_elite_population_selection_respects_directions(directions: list[str]) -> None:
+    pts = [
+        [7.74, 4.39],
+        [8.59, 6.97],
+        [0.94, 9.76],
+        [7.61, 7.86],
+        [1.28, 4.5],
+        [3.71, 9.27],
+        [6.44, 8.23],
+        [4.43, 2.27],
+    ]
+    signs = [-1.0 if d == "maximize" else 1.0 for d in directions]
+
+    study_min = optuna.create_study(directions=["minimize", "minimize"])
+    study_dir = optuna.create_study(directions=directions)
+
+    pop_min = [create_trial(values=p, user_attrs={"idx": i}) for i, p in enumerate(pts)]
+    pop_dir = [
+        create_trial(values=[v * s for v, s in zip(p, signs)], user_attrs={"idx": i})
+        for i, p in enumerate(pts)
+    ]
+
+    elite_min = NSGAIIIElitePopulationSelectionStrategy(
+        population_size=4, dividing_parameter=3, rng=LazyRandomState(0)
+    )(study_min, pop_min)
+    elite_dir = NSGAIIIElitePopulationSelectionStrategy(
+        population_size=4, dividing_parameter=3, rng=LazyRandomState(0)
+    )(study_dir, pop_dir)
+
+    assert [t.user_attrs["idx"] for t in elite_dir] == [t.user_attrs["idx"] for t in elite_min]
