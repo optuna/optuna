@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import math
+from typing import Any
 from typing import TYPE_CHECKING
 
 import optuna
@@ -57,15 +58,15 @@ def _check_state_and_values(
         raise ValueError(f"Cannot tell with state {state}.")
 
 
-def _check_values_are_feasible(study: Study, values: Sequence[float]) -> str | None:
+def _check_values_are_feasible(study: Study, values: Sequence[Any]) -> str | None:
     errors = []
     for v in values:
         try:
-            float(v)
-        except (ValueError, TypeError):
+            v_float = float(v)
+        except (ValueError, TypeError, OverflowError):
             errors.append(f"The value {repr(v)} could not be cast to float")
             continue
-        if math.isnan(v):
+        if math.isnan(v_float):
             errors.append(f"The value {v} is not acceptable")
     if errors:
         return "; ".join(errors)
@@ -113,10 +114,12 @@ def _tell_with_warning(
         raise ValueError(f"Cannot tell a {frozen_trial.state.name} trial.")
 
     # Validate the state and values arguments.
-    values: Sequence[float] | None
+    values: Sequence[Any] | None
     if value_or_values is None:
         values = None
-    elif isinstance(value_or_values, Sequence):
+    elif isinstance(value_or_values, Sequence) and not isinstance(
+        value_or_values, (str, bytes, bytearray)
+    ):
         values = value_or_values
     else:
         values = [value_or_values]
