@@ -660,3 +660,48 @@ def test_elite_population_selection_respects_directions(
     )(study_dir, pop_dir)
 
     assert [t.user_attrs["idx"] for t in elite_dir] == [t.user_attrs["idx"] for t in elite_min]
+
+
+@pytest.mark.parametrize(
+    "directions",
+    [
+        ["minimize", "maximize", "minimize"],
+        ["maximize", "minimize", "maximize"],
+        ["maximize", "maximize", "maximize"],
+    ],
+)
+def test_elite_population_selection_respects_directions_with_inf_3d(
+    directions: list[Literal["minimize", "maximize"]],
+) -> None:
+    inf = float("inf")
+    pts = [
+        [1.0, 2.0, 3.0],
+        [4.0, 1.0, 2.0],
+        [2.0, 5.0, 1.0],
+        [3.0, 3.0, 4.0],
+        [inf, 2.0, 1.5],
+        [-inf, 4.0, 2.5],
+        [2.5, inf, 3.5],
+        [1.5, -inf, 2.0],
+        [3.5, 1.5, inf],
+        [0.5, 2.5, -inf],
+    ]
+    signs = [-1.0 if d == "maximize" else 1.0 for d in directions]
+
+    study_min = optuna.create_study(directions=["minimize", "minimize", "minimize"])
+    study_dir = optuna.create_study(directions=directions)
+
+    pop_min = [create_trial(values=p, user_attrs={"idx": i}) for i, p in enumerate(pts)]
+    pop_dir = [
+        create_trial(values=[v * s for v, s in zip(p, signs)], user_attrs={"idx": i})
+        for i, p in enumerate(pts)
+    ]
+
+    elite_min = NSGAIIIElitePopulationSelectionStrategy(
+        population_size=5, dividing_parameter=3, rng=LazyRandomState(0)
+    )(study_min, pop_min)
+    elite_dir = NSGAIIIElitePopulationSelectionStrategy(
+        population_size=5, dividing_parameter=3, rng=LazyRandomState(0)
+    )(study_dir, pop_dir)
+
+    assert [t.user_attrs["idx"] for t in elite_dir] == [t.user_attrs["idx"] for t in elite_min]
