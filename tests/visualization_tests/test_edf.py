@@ -179,6 +179,16 @@ def test_get_edf_info(n_studies: int, target: Callable[[optuna.trial.FrozenTrial
         _validate_edf_values(line.y_values)
 
 
+def test_edf_counts_ties_at_the_threshold() -> None:
+    study = create_study()
+    values = [3.0, 1.0, 2.0, 1.0]
+    study.add_trials([create_trial(value=v) for v in values])
+
+    info = _get_edf_info(study)
+    expected = [sum(v <= x for v in values) / len(values) for x in info.x_values]
+    np.testing.assert_array_equal(info.lines[0].y_values, expected)
+
+
 @pytest.mark.parametrize("value", [float("inf"), -float("inf")])
 def test_nonfinite_removed(value: float) -> None:
     study = prepare_study_with_trials(value_for_first_trial=value)
