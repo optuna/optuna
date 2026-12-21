@@ -3,10 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Sequence
 import json
+import math
 from typing import Any
 from typing import cast
-
-import numpy as np
 
 import optuna
 from optuna._warnings import optuna_warn
@@ -127,7 +126,7 @@ def _filter_nonfinite(
             raise
 
         # Not a Number, positive infinity and negative infinity are considered to be non-finite.
-        if not np.isfinite(value):
+        if not math.isfinite(value):
             if with_message:
                 _logger.warning(
                     f"Trial {trial.number} is omitted in visualization "
