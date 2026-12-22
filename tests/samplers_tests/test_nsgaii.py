@@ -1122,3 +1122,34 @@ def test_crossover_deterministic(
     rng.normal = Mock(side_effect=_normal)
     child_params = crossover.crossover(parent_params, rng, study, numerical_transform.bounds)
     np.testing.assert_almost_equal(child_params, expected_params)
+
+
+@pytest.mark.parametrize(
+    "sigma_xi,sigma_eta,expected_sigma_eta",
+    [
+        (0.5, None, 0.35 / np.sqrt(2)),
+        (0.3, 0.2, 0.2),
+    ],
+)
+def test_undx_crossover_uses_std_dev_not_variance(
+    sigma_xi: float, sigma_eta: float | None, expected_sigma_eta: float
+) -> None:
+    study = optuna.study.create_study()
+    search_space: dict[str, BaseDistribution] = {
+        "x": FloatDistribution(0.0, 10.0),
+        "y": FloatDistribution(0.0, 10.0),
+    }
+    bounds = _SearchSpaceTransform(search_space).bounds
+    parent_params = np.array([[4.0, 5.0], [6.0, 5.0], [5.0, 6.0]])
+
+    rng = Mock()
+    rng.normal = Mock(side_effect=lambda loc, scale, size=None: np.zeros(size) if size else 0.0)
+
+    crossover = UNDXCrossover(sigma_xi=sigma_xi, sigma_eta=sigma_eta)
+    crossover.crossover(parent_params, rng, study, bounds)
+
+    eta_call, xi_call = rng.normal.call_args_list
+    assert eta_call.args == (0, pytest.approx(expected_sigma_eta))
+    assert eta_call.kwargs == {"size": len(search_space)}
+    assert xi_call.args == (0, pytest.approx(sigma_xi))
+    assert xi_call.kwargs == {}
