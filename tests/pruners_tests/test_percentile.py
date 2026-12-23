@@ -231,3 +231,20 @@ def test_get_percentile_intermediate_result_over_trials() -> None:
             all_trials, direction, 2, 75, 2
         )
     )
+
+
+@pytest.mark.parametrize(("direction", "current_value"), [("minimize", 2.0), ("maximize", 0.0)])
+def test_n_min_trials_ignores_nan_history(
+    direction: Literal["minimize", "maximize"], current_value: float
+) -> None:
+    pruner = optuna.pruners.PercentilePruner(50.0, n_startup_trials=0, n_min_trials=2)
+    study = optuna.create_study(direction=direction, pruner=pruner)
+    for value in (1.0, math.nan):
+        study.add_trial(optuna.trial.create_trial(value=1.0, intermediate_values={0: value}))
+    trial = study.ask()
+    trial.report(current_value, 0)
+
+    assert not trial.should_prune()
+
+    study.add_trial(optuna.trial.create_trial(value=1.0, intermediate_values={0: 1.0}))
+    assert trial.should_prune()
