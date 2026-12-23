@@ -44,7 +44,7 @@ def _get_percentile_intermediate_result_over_trials(
         [t.intermediate_values[step] for t in completed_trials if step in t.intermediate_values],
         dtype=float,
     )
-    if len(intermediate_values) < n_min_trials or np.isnan(intermediate_values).all():
+    if np.count_nonzero(~np.isnan(intermediate_values)) < n_min_trials:
         return math.nan
 
     if direction == StudyDirection.MAXIMIZE:
@@ -137,8 +137,8 @@ class PercentilePruner(BasePruner):
             If no value has been reported at the time of a pruning check, that particular check
             will be postponed until a value is reported. Value must be at least 1.
         n_min_trials:
-            Minimum number of reported trial results at a step to judge whether to prune.
-            If the number of reported intermediate values from all trials at the current step
+            Minimum number of non-NaN trial results at a step to judge whether to prune.
+            If the number of non-NaN intermediate values from completed trials at the current step
             is less than ``n_min_trials``, the trial will not be pruned. This can be used to ensure
             that a minimum number of trials are run to completion without being pruned.
     """
