@@ -173,11 +173,24 @@ class FloatDistribution(BaseDistribution):
 
     def _contains(self, param_value_in_internal_repr: float) -> bool:
         value = param_value_in_internal_repr
+        if not (self.low <= value <= self.high):
+            return False
         if self.step is None:
-            return self.low <= value <= self.high
-        else:
-            k = (value - self.low) / self.step
-            return self.low <= value <= self.high and abs(k - round(k)) < 1.0e-8
+            return True
+        k = (value - self.low) / self.step
+        if math.isfinite(k):
+            return abs(k - round(k)) < 1.0e-8
+        d_value = decimal.Decimal(str(value))
+        d_low = decimal.Decimal(str(self.low))
+        d_step = decimal.Decimal(str(self.step))
+        values = (d_value, d_low, d_step)
+        if not all(v.is_finite() for v in values):
+            return False
+        with decimal.localcontext() as context:
+            context.prec = max(context.prec, _decimal_context_precision(values, extra_digits=12))
+            d_k = (d_value - d_low) / d_step
+            nearest = d_k.to_integral_value(rounding=decimal.ROUND_HALF_EVEN)
+            return abs(d_k - nearest) < decimal.Decimal("1e-8")
 
     def to_internal_repr(self, param_value_in_external_repr: float) -> float:
         try:
@@ -658,6 +671,14 @@ def check_distribution_compatibility(
         )
 
 
+def _decimal_context_precision(values: tuple[decimal.Decimal, ...], extra_digits: int = 2) -> int:
+    return (
+        max(value.adjusted() for value in values)
+        - min(int(value.as_tuple().exponent) for value in values)
+        + extra_digits
+    )
+
+
 def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float:
     d_high = decimal.Decimal(str(high))
     d_low = decimal.Decimal(str(low))
@@ -666,12 +687,7 @@ def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float
     values = (d_low, d_high, d_step)
     with decimal.localcontext() as context:
         if all(value.is_finite() for value in values):
-            precision = (
-                max(value.adjusted() for value in values)
-                - min(int(value.as_tuple().exponent) for value in values)
-                + 2
-            )
-            context.prec = max(context.prec, precision)
+            context.prec = max(context.prec, _decimal_context_precision(values))
 
         d_r = d_high - d_low
 

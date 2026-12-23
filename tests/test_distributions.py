@@ -577,6 +577,7 @@ def test_convert_old_distribution_to_new_distribution() -> None:
         (0.0, 1.0, 3e-30, 28),
         (-1e100, 1e100, 3e-100, 28),
         (0.0, 1.0, 1e-10, 6),
+        (0.0, 1.0, 1e-310, 28),
     ],
 )
 def test_float_distribution_tiny_step_decimal_precision(
@@ -597,6 +598,9 @@ def test_float_distribution_tiny_step_decimal_precision(
     assert dist.low == low
     assert dist.high == expected_high
     assert dist.step == step
+    assert dist._contains(dist.low)
+    assert dist._contains(dist.high)
+    assert not dist._contains(dist.high * 2.0 + 1.0 if dist.high >= 0 else 1.0)
 
 
 def test_convert_old_distribution_to_new_distribution_noop() -> None:
