@@ -210,3 +210,32 @@ def test_assert_in_build_parzen_estimator() -> None:
             n_steps=50,
             prior_weight=1.0,
         )
+
+
+def test_cat_scott_parzen_estimator_with_prior_matches_uncompressed() -> None:
+    from optuna.samplers._tpe.parzen_estimator import _ParzenEstimator
+    from optuna.samplers._tpe.parzen_estimator import _ParzenEstimatorParameters
+
+    counts = np.array([98, 1, 0, 1])
+    dist = CategoricalDistribution(choices=["a", "b", "c", "d"])
+    obs = np.flatnonzero(counts)
+    pe = ScottParzenEstimator(
+        observations=obs,
+        search_space=dist,
+        prior_weight=1.0,
+        predetermined_weights=counts[obs].astype(float),
+    )
+
+    raw_obs = np.concatenate([np.full(c, i, dtype=float) for i, c in enumerate(counts) if c > 0])
+    params = _ParzenEstimatorParameters(
+        prior_weight=1.0,
+        consider_magic_clip=False,
+        consider_endpoints=False,
+        weights=lambda n: np.ones(n),
+        multivariate=False,
+    )
+    pe_ref = _ParzenEstimator({"a": raw_obs}, {"a": dist}, params)
+    grid = np.arange(counts.size)
+    np.testing.assert_allclose(
+        pe.pdf(grid), np.exp(pe_ref.log_pdf({"a": grid})), rtol=1e-12, atol=1e-12
+    )

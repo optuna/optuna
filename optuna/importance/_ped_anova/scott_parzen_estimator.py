@@ -39,7 +39,7 @@ class ScottParzenEstimator:
         weights /= weights.sum()
         if isinstance(search_space, CategoricalDistribution):
             dist = self._calculate_categorical_distributions(
-                observations, search_space, prior_weight
+                observations, search_space, predetermined_weights, prior_weight
             )
         else:
             assert isinstance(search_space, (FloatDistribution, IntDistribution))
@@ -51,7 +51,11 @@ class ScottParzenEstimator:
         )
 
     def _calculate_categorical_distributions(
-        self, observations: np.ndarray, search_space: CategoricalDistribution, prior_weight: float
+        self,
+        observations: np.ndarray,
+        search_space: CategoricalDistribution,
+        predetermined_weights: np.ndarray,
+        prior_weight: float,
     ) -> _BatchedDistributions:
         choices = search_space.choices
         n_choices = len(choices)
@@ -60,8 +64,9 @@ class ScottParzenEstimator:
                 weights=np.full((1, n_choices), fill_value=1.0 / n_choices)
             )
 
-        n_kernels = len(observations) + 1  # NOTE(sawa3030): +1 for prior.
-        weights = np.full(shape=(n_kernels, n_choices), fill_value=prior_weight / n_kernels)
+        n_rows = len(observations) + 1  # NOTE(sawa3030): +1 for prior.
+        n_kernels = float(predetermined_weights.sum()) + 1.0
+        weights = np.full(shape=(n_rows, n_choices), fill_value=prior_weight / n_kernels)
         observed_indices = observations.astype(int)
         weights[np.arange(len(observed_indices)), observed_indices] += 1
         row_sums = weights.sum(axis=1, keepdims=True)
