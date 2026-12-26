@@ -118,6 +118,9 @@ class PatientPruner(BasePruner):
             list(intermediate_values[step] for step in steps_after_patience)
         )
 
+        if np.isnan(scores_before_patience).all() or np.isnan(scores_after_patience).all():
+            return False
+
         direction = study.direction
         if direction == StudyDirection.MINIMIZE:
             maybe_prune = np.nanmin(scores_before_patience) + self._min_delta < np.nanmin(

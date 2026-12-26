@@ -5,6 +5,7 @@ from typing import Literal
 import pytest
 
 import optuna
+from optuna.testing.pruners import DeterministicPruner
 
 
 def test_patient_pruner_experimental_warning() -> None:
@@ -38,7 +39,7 @@ def test_patient_pruner_with_one_trial() -> None:
     assert not trial.should_prune()
 
 
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.filterwarnings("error::RuntimeWarning")
 def test_patient_pruner_intermediate_values_nan() -> None:
     pruner = optuna.pruners.PatientPruner(None, 0, 0)
     study = optuna.study.create_study(pruner=pruner)
@@ -58,6 +59,30 @@ def test_patient_pruner_intermediate_values_nan() -> None:
 
     trial.report(float("nan"), 2)
     # A pruner is not activated if a trial has only nan in intermediate values.
+    assert not trial.should_prune()
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("direction", ["minimize", "maximize"])
+@pytest.mark.parametrize("wrapped_pruner", [None, DeterministicPruner(True)])
+@pytest.mark.parametrize(
+    "scores",
+    [
+        (float("nan"), 1.0, 0.5),
+        (1.0, float("nan"), float("nan")),
+        (float("nan"), float("nan"), float("nan")),
+    ],
+)
+def test_patient_pruner_all_nan_window(
+    direction: Literal["minimize", "maximize"],
+    wrapped_pruner: optuna.pruners.BasePruner | None,
+    scores: tuple[float, float, float],
+) -> None:
+    pruner = optuna.pruners.PatientPruner(wrapped_pruner, patience=1)
+    study = optuna.study.create_study(direction=direction, pruner=pruner)
+    trial = study.ask()
+    for step, score in zip((0, 3, 10), scores):
+        trial.report(score, step)
     assert not trial.should_prune()
 
 
