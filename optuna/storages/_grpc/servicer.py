@@ -405,6 +405,7 @@ def _to_proto_trial(trial: FrozenTrial) -> api_pb2.Trial:
             for key, distribution in trial.distributions.items()
         },
         params=params,
+        param_order=trial.params.keys(),
         user_attributes={key: json.dumps(value) for key, value in trial.user_attrs.items()},
         system_attributes={key: json.dumps(value) for key, value in trial.system_attrs.items()},
         intermediate_values={step: value for step, value in trial.intermediate_values.items()},
@@ -414,12 +415,11 @@ def _to_proto_trial(trial: FrozenTrial) -> api_pb2.Trial:
 def _from_proto_trial(trial: api_pb2.Trial) -> FrozenTrial:
     datetime_start = _from_proto_datetime(trial.datetime_start)
     datetime_complete = _from_proto_datetime(trial.datetime_complete)
-    distributions = {
-        key: json_to_distribution(value) for key, value in trial.distributions.items()
-    }
-    params = {}
-    for key, value in trial.params.items():
-        params[key] = distributions[key].to_external_repr(value)
+    # Protobuf maps are unordered, but BruteForceSampler reconstructs the search tree in
+    # suggestion order. Older peers only send the maps.
+    param_order = trial.param_order or trial.params.keys()
+    distributions = {key: json_to_distribution(trial.distributions[key]) for key in param_order}
+    params = {key: distributions[key].to_external_repr(trial.params[key]) for key in param_order}
 
     return FrozenTrial(
         trial_id=trial.trial_id,

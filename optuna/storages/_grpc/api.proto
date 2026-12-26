@@ -438,4 +438,5 @@ message Trial {
     map<string, string> user_attributes = 9;
     map<string, string> system_attributes = 10;
     map<int64, double> intermediate_values = 11;
+    repeated string param_order = 12;
 }

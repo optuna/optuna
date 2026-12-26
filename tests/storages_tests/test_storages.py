@@ -40,17 +40,6 @@ class TestStorage(StorageTestCase):
         frozen_studies = storage.get_all_studies()
         assert {s._study_id for s in frozen_studies} == {study_id, study_id3}
 
-    @pytest.mark.parametrize("param_names", [["a", "b"], ["b", "a"]])
-    def test_get_all_trials_params_order(
-        self, storage: BaseStorage, param_names: list[str]
-    ) -> None:
-        # We don't actually require that all storages to preserve the order of parameters,
-        # but all current implementations except for GrpcStorageProxy do, so we test this property.
-        if isinstance(storage, GrpcStorageProxy):
-            pytest.skip("GrpcStorageProxy does not preserve the order of parameters.")
-
-        super().test_get_all_trials_params_order(storage, param_names)
-
     def test_pickle_storage(self, storage: BaseStorage) -> None:
         if isinstance(storage, JournalStorage) and isinstance(
             storage._backend, JournalRedisBackend
