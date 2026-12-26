@@ -716,6 +716,7 @@ class StorageTestCase:
 
         trials = storage.get_all_trials(study_id)
         assert list(trials[0].params.keys()) == param_names
+        assert list(trials[0].distributions.keys()) == param_names
 
     def test_get_all_trials_deepcopy_option(self, storage: BaseStorage) -> None:
         frozen_studies, study_to_trials = _setup_studies(storage, n_study=2, n_trial=5, seed=49)

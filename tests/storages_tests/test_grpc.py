@@ -6,10 +6,12 @@ from datetime import timezone
 
 import pytest
 
+from optuna.distributions import CategoricalDistribution
 from optuna.storages import BaseStorage
 from optuna.study._study_direction import StudyDirection
 from optuna.testing.storages import STORAGE_MODES
 from optuna.testing.storages import StorageSupplier
+from optuna.trial import create_trial
 from optuna.trial import FrozenTrial
 from optuna.trial import TrialState
 
@@ -77,3 +79,18 @@ def test_set_and_get_trial_state_values(
                 storage_grpc_proxy, storage_direct, values, template_trial
             )
             _test_set_and_get_compatibility(storage_direct, storage_grpc_proxy, values)
+
+
+def test_trial_without_param_order() -> None:
+    from optuna.storages._grpc import servicer
+
+    trial = create_trial(
+        value=0.0,
+        params={"optimizer": "adam"},
+        distributions={"optimizer": CategoricalDistribution(["sgd", "adam"])},
+    )
+    message = servicer._to_proto_trial(trial)
+    message.ClearField("param_order")  # Older clients and servers only send the maps.
+    restored = servicer._from_proto_trial(message)
+    assert restored.params == trial.params
+    assert restored.distributions == trial.distributions

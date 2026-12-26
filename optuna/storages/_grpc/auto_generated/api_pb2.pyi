@@ -1033,6 +1033,7 @@ class Trial(google.protobuf.message.Message):
     USER_ATTRIBUTES_FIELD_NUMBER: builtins.int
     SYSTEM_ATTRIBUTES_FIELD_NUMBER: builtins.int
     INTERMEDIATE_VALUES_FIELD_NUMBER: builtins.int
+    PARAM_ORDER_FIELD_NUMBER: builtins.int
     trial_id: builtins.int
     number: builtins.int
     state: global___TrialState.ValueType
@@ -1050,6 +1051,8 @@ class Trial(google.protobuf.message.Message):
     def system_attributes(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.str]: ...
     @property
     def intermediate_values(self) -> google.protobuf.internal.containers.ScalarMap[builtins.int, builtins.float]: ...
+    @property
+    def param_order(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
     def __init__(
         self,
         *,
@@ -1064,7 +1067,8 @@ class Trial(google.protobuf.message.Message):
         user_attributes: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
         system_attributes: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
         intermediate_values: collections.abc.Mapping[builtins.int, builtins.float] | None = ...,
+        param_order: collections.abc.Iterable[builtins.str] | None = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["datetime_complete", b"datetime_complete", "datetime_start", b"datetime_start", "distributions", b"distributions", "intermediate_values", b"intermediate_values", "number", b"number", "params", b"params", "state", b"state", "system_attributes", b"system_attributes", "trial_id", b"trial_id", "user_attributes", b"user_attributes", "values", b"values"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["datetime_complete", b"datetime_complete", "datetime_start", b"datetime_start", "distributions", b"distributions", "intermediate_values", b"intermediate_values", "number", b"number", "param_order", b"param_order", "params", b"params", "state", b"state", "system_attributes", b"system_attributes", "trial_id", b"trial_id", "user_attributes", b"user_attributes", "values", b"values"]) -> None: ...
 
 global___Trial = Trial
