@@ -101,9 +101,13 @@ def _get_importances_plot(infos: tuple[_ImportancesInfo, ...]) -> "Axes":
     ax.set_ylabel("Hyperparameter")
     height = 0.8 / len(infos)  # Default height split between objectives.
 
+    # The parameters are sorted by importance for each objective, so their order can differ between
+    # objectives. Assign one position to each parameter to align the bars with the tick labels.
+    param_names = list(dict.fromkeys(name for info in infos for name in info.param_names))
+    param_to_pos = {name: i for i, name in enumerate(param_names)}
+
     for objective_id, info in enumerate(infos):
-        param_names = info.param_names
-        pos = np.arange(len(param_names))
+        pos = np.array([param_to_pos[name] for name in info.param_names])
         offset = height * objective_id
         importance_values = info.importance_values
 
@@ -120,19 +124,21 @@ def _get_importances_plot(infos: tuple[_ImportancesInfo, ...]) -> "Axes":
             color=plt.get_cmap("tab20c")(objective_id),
         )
 
-        _set_bar_labels(info, fig, ax, offset)
-        ax.set_yticks(pos + offset / 2, param_names)
+        _set_bar_labels(info, fig, ax, pos + offset)
+        ax.set_yticks(np.arange(len(param_names)) + offset / 2, param_names)
 
     ax.legend(loc="best")
     return ax
 
 
-def _set_bar_labels(info: _ImportancesInfo, fig: "Figure", ax: "Axes", offset: float) -> None:
+def _set_bar_labels(
+    info: _ImportancesInfo, fig: "Figure", ax: "Axes", positions: np.ndarray
+) -> None:
     # Figure canvas does not necessarily have a get_renderer.
     assert hasattr(fig.canvas, "get_renderer")
     renderer = fig.canvas.get_renderer()
-    for idx, (val, label) in enumerate(zip(info.importance_values, info.importance_labels)):
-        text = ax.text(val, idx + offset, label, va="center")
+    for pos, val, label in zip(positions, info.importance_values, info.importance_labels):
+        text = ax.text(val, pos, label, va="center")
 
         # Sometimes horizontal axis needs to be re-scaled
         # to avoid text going over plot area.

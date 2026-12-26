@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from matplotlib.container import BarContainer
+import numpy as np
 import pytest
 
 from optuna.distributions import FloatDistribution
@@ -79,6 +81,43 @@ def test_plot_param_importances_multiobjective_all_objectives_displayed(
         assert len(figure.data) == n_objectives
     elif isinstance(figure, Axes):
         assert len(figure.patches) == n_objectives * len(params)
+
+
+def test_matplotlib_param_importances_multiobjective_bars_match_tick_labels() -> None:
+    # The order of the parameters sorted by importance is reversed between the two objectives.
+    def _objective(trial: Trial) -> tuple[float, float]:
+        x = trial.suggest_float("x", 0, 1)
+        y = trial.suggest_float("y", 0, 1)
+        return 100 * x + y, x + 100 * y
+
+    study = create_study(directions=["minimize", "minimize"], sampler=RandomSampler(seed=0))
+    study.optimize(_objective, n_trials=30)
+
+    infos = _get_importances_infos(study, None, None, None, "Objective Value")
+    assert infos[0].param_names != infos[1].param_names
+
+    ax = plt_plot_param_importances(study)
+    param_names = [label.get_text() for label in ax.get_yticklabels()]
+    ticks = ax.get_yticks()
+
+    def _get_nearest_param_name(y: float) -> str:
+        return param_names[int(np.argmin(np.abs(ticks - y)))]
+
+    assert len(ax.containers) == len(infos)
+    for info, bars in zip(infos, ax.containers):
+        assert isinstance(bars, BarContainer)
+        plotted = {_get_nearest_param_name(b.get_y() + b.get_height() / 2): b for b in bars}
+        assert {name: b.get_width() for name, b in plotted.items()} == pytest.approx(
+            dict(zip(info.param_names, info.importance_values))
+        )
+
+    # The importance scores must be rendered next to the bars that they belong to.
+    texts = [(_get_nearest_param_name(t.get_position()[1]), t.get_text()) for t in ax.texts]
+    assert texts == [
+        (name, label)
+        for info in infos
+        for name, label in zip(info.param_names, info.importance_labels)
+    ]
 
 
 @parametrize_plot_param_importances
