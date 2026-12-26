@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import statistics
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -203,27 +204,17 @@ class WilcoxonPruner(BasePruner):
         if len(diff_values) < max(2, self._n_startup_steps):
             return False
 
-        alt: Literal["less", "greater"]
-        if study.direction == StudyDirection.MAXIMIZE:
-            alt = "less"
-            average_is_best = sum(best_step_values) / len(best_step_values) <= sum(
-                step_values
-            ) / len(step_values)
-        else:
-            alt = "greater"
-            average_is_best = sum(best_step_values) / len(best_step_values) >= sum(
-                step_values
-            ) / len(step_values)
+        maximize = study.direction == StudyDirection.MAXIMIZE
+        alt: Literal["less", "greater"] = "less" if maximize else "greater"
 
         # We use zsplit to avoid the problem when all values are zero.
         p = ss.wilcoxon(diff_values, alternative=alt, zero_method="zsplit").pvalue
 
-        if p < self._p_threshold and average_is_best:
-            # ss.wilcoxon found the current trial is probably worse than the best trial,
-            # but the value of the best trial was not better than
-            # the average of the current trial's intermediate values.
-            # For safety, WilcoxonPruner concludes not to prune it for now.
-            return False
+        if p < self._p_threshold:
+            # Only prune if the current mean is also worse. statistics.mean avoids rounding
+            # the running sums in report order, which can break a tie between the means.
+            average = statistics.mean(step_values.tolist())
+            best_average = statistics.mean(best_step_values.tolist())
+            return average < best_average if maximize else average > best_average
 
-        # convert the `np.bool_` to a `builtins.bool`
-        return bool(p < self._p_threshold)
+        return False

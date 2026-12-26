@@ -138,3 +138,26 @@ def test_wilcoxon_pruner_if_average_is_best_then_not_prune() -> None:
         average = sum(intermediate_values[: step + 1]) / (step + 1)
         if average <= 4.0:
             assert not trial.should_prune()
+
+
+@pytest.mark.parametrize("direction,sign", [("minimize", -1.0), ("maximize", 1.0)])
+def test_wilcoxon_pruner_tied_means_in_any_report_order(
+    direction: Literal["minimize", "maximize"], sign: float
+) -> None:
+    pruner = optuna.pruners.WilcoxonPruner(p_threshold=0.05)
+    study = optuna.create_study(direction=direction, pruner=pruner)
+    best = sign * 0.70
+    study.add_trial(
+        optuna.trial.create_trial(value=best, intermediate_values=dict.fromkeys(range(50), best))
+    )
+
+    # The current trial loses on 11 of 12 instances but ties the best trial on the mean.
+    values = [sign * 0.69] * 11 + [sign * 0.81]
+    for steps in (range(12), reversed(range(12))):
+        trial = study.ask()
+        for step in steps:
+            trial.report(values[step], step)
+        assert not trial.should_prune()
+
+        trial.report(sign * 0.69, 12)
+        assert trial.should_prune()
