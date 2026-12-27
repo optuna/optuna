@@ -498,6 +498,40 @@ def test_int_init_error() -> None:
     with pytest.raises(ValueError):
         distributions.IntDistribution(low=1, high=10, step=-1)
 
+    # 'step' should be finite.
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, float("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, float("nan")))
+
+    # np.float32 is not a Python float, so it needs the same finite check.
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.float32("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.float32("nan")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.longdouble("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.IntDistribution(low=1, high=10, step=cast(int, np.longdouble("nan")))
+
+
+def test_int_distribution_longdouble_step() -> None:
+    step = np.longdouble("1e400")
+    if not np.isfinite(step):
+        pytest.skip("np.longdouble does not have extended precision on this platform")
+
+    # A finite step beyond the float range is still accepted, as int(step)
+    # can represent it. The range is adjusted down to low.
+    with pytest.warns(UserWarning):
+        distribution = distributions.IntDistribution(low=1, high=10, step=cast(int, step))
+
+    assert distribution.step == int(step)
+    assert distribution.high == distribution.low
+
 
 def test_float_init_error() -> None:
     # Empty distributions cannot be instantiated.
@@ -520,6 +554,19 @@ def test_float_init_error() -> None:
 
     with pytest.raises(ValueError):
         distributions.FloatDistribution(low=1.0, high=100.0, step=-1)
+
+    # 'step' should be finite.
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=float("inf"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=float("nan"))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=cast(float, np.float32("inf")))
+
+    with pytest.raises(ValueError):
+        distributions.FloatDistribution(low=1.0, high=10.0, step=cast(float, np.float32("nan")))
 
 
 def test_categorical_init_error() -> None:

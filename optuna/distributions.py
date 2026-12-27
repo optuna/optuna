@@ -5,6 +5,7 @@ import copy
 import decimal
 import json
 import math
+from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import cast
@@ -148,7 +149,7 @@ class FloatDistribution(BaseDistribution):
         if log and low <= 0.0:
             raise ValueError(f"`low > 0` must hold for `log=True`, but got ({low=}, {high=}).")
 
-        if step is not None and step <= 0:
+        if step is not None and (step <= 0 or not math.isfinite(step)):
             raise ValueError(f"`step > 0` must hold, but got {step=}.")
 
         self.step = None
@@ -350,7 +351,12 @@ class IntDistribution(BaseDistribution):
         if log and low < 1:
             raise ValueError(f"`low >= 1` must hold for `log=True`, but got ({low=}, {high=}).")
 
-        if step <= 0:
+        # Compare against inf instead of math.isfinite(step), which narrows
+        # extended-precision values such as np.longdouble("1e400") to float
+        # and would reject a finite step. NaN and inf fail this comparison.
+        if step <= 0 or (
+            isinstance(step, Real) and not isinstance(step, Integral) and not step < math.inf
+        ):
             raise ValueError(f"`step > 0` must hold, but got {step=}.")
 
         self.log = log
