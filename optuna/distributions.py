@@ -666,12 +666,7 @@ def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float
     d_r = d_high - d_low
 
     with decimal.localcontext() as ctx:
-        if (
-            d_r.is_finite()
-            and d_step.is_finite()
-            and d_low.is_finite()
-            and d_step != 0
-        ):
+        if d_r.is_finite() and d_step.is_finite() and d_low.is_finite() and d_step != 0:
             r_exp = d_r.adjusted() - int(d_r.as_tuple().exponent)
             s_exp = d_step.adjusted() - int(d_step.as_tuple().exponent)
             quot_digits = max(0, d_r.adjusted() - d_step.adjusted()) + 4
