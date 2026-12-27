@@ -594,6 +594,7 @@ def test_convert_old_distribution_to_new_distribution_noop() -> None:
 
 def test_adjust_discrete_uniform_high_wide_ratio_precision() -> None:
     import pytest
+
     from optuna.distributions import _adjust_discrete_uniform_high
     from optuna.distributions import FloatDistribution
 
