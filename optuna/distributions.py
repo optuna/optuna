@@ -351,8 +351,11 @@ class IntDistribution(BaseDistribution):
         if log and low < 1:
             raise ValueError(f"`low >= 1` must hold for `log=True`, but got ({low=}, {high=}).")
 
+        # Compare against inf instead of math.isfinite(step), which narrows
+        # extended-precision values such as np.longdouble("1e400") to float
+        # and would reject a finite step. NaN and inf fail this comparison.
         if step <= 0 or (
-            isinstance(step, Real) and not isinstance(step, Integral) and not math.isfinite(step)
+            isinstance(step, Real) and not isinstance(step, Integral) and not step < math.inf
         ):
             raise ValueError(f"`step > 0` must hold, but got {step=}.")
 
