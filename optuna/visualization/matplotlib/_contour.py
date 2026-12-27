@@ -199,13 +199,16 @@ def _calculate_griddata(info: _SubContourInfo) -> tuple[np.ndarray, _PlotValues,
     x_values = []
     y_values = []
     z_values = []
-    for x_value, y_value in zip(xaxis.values, yaxis.values):
+    constraints: list[bool] = []
+    for i, (x_value, y_value) in enumerate(zip(xaxis.values, yaxis.values)):
         if x_value is not None and y_value is not None:
             x_values.append(x_value)
             y_values.append(y_value)
             x_i = x_indices_map[x_value]
             y_i = y_indices_map[y_value]
             z_values.append(z_values_dict[(x_i, y_i)])
+            if i < len(info.constraints):
+                constraints.append(info.constraints[i])
 
     # Return empty values when x or y has no value.
     if len(x_values) == 0 or len(y_values) == 0:
@@ -232,7 +235,7 @@ def _calculate_griddata(info: _SubContourInfo) -> tuple[np.ndarray, _PlotValues,
     feasible = _PlotValues([], [])
     infeasible = _PlotValues([], [])
 
-    for x_value, y_value, c in zip(transformed_x_values, transformed_y_values, info.constraints):
+    for x_value, y_value, c in zip(transformed_x_values, transformed_y_values, constraints):
         if c:
             feasible.x.append(x_value)
             feasible.y.append(y_value)
