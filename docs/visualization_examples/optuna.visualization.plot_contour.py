@@ -27,3 +27,7 @@ study.optimize(objective, n_trials=30)
 
 fig = optuna.visualization.plot_contour(study, params=["x", "y"])
 fig
+
+
+
+# i am a good boy 
