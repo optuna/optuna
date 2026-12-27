@@ -682,7 +682,8 @@ def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float
             old_high = high
             high = float((d_r // d_step) * d_step + d_low)
             optuna_warn(
-                f"The distribution is specified by [{low}, {old_high}] and {step=}, but the range is "
+                f"The distribution is specified by [{low}, {old_high}] "
+                f"and {step=}, but the range is "
                 f"not divisible by `step`. It will be replaced with [{low}, {high}]."
             )
 
