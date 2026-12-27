@@ -665,13 +665,26 @@ def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float
 
     d_r = d_high - d_low
 
-    if d_r % d_step != decimal.Decimal("0"):
-        old_high = high
-        high = float((d_r // d_step) * d_step + d_low)
-        optuna_warn(
-            f"The distribution is specified by [{low}, {old_high}] and {step=}, but the range is "
-            f"not divisible by `step`. It will be replaced with [{low}, {high}]."
-        )
+    with decimal.localcontext() as ctx:
+        if (
+            d_r.is_finite()
+            and d_step.is_finite()
+            and d_low.is_finite()
+            and d_step != 0
+        ):
+            r_exp = d_r.adjusted() - int(d_r.as_tuple().exponent)
+            s_exp = d_step.adjusted() - int(d_step.as_tuple().exponent)
+            quot_digits = max(0, d_r.adjusted() - d_step.adjusted()) + 4
+            needed_prec = max(ctx.prec, r_exp + 4, s_exp + 4, quot_digits)
+            ctx.prec = min(needed_prec, decimal.getcontext().Emax)
+
+        if d_r % d_step != decimal.Decimal("0"):
+            old_high = high
+            high = float((d_r // d_step) * d_step + d_low)
+            optuna_warn(
+                f"The distribution is specified by [{low}, {old_high}] and {step=}, but the range is "
+                f"not divisible by `step`. It will be replaced with [{low}, {high}]."
+            )
 
     return high
 

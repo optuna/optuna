@@ -590,3 +590,20 @@ def test_convert_old_distribution_to_new_distribution_noop() -> None:
 
     ild = distributions.IntDistribution(low=1, high=10, log=True)
     assert distributions._convert_old_distribution_to_new_distribution(ild) == ild
+
+
+def test_adjust_discrete_uniform_high_wide_ratio_precision() -> None:
+    import pytest
+    from optuna.distributions import FloatDistribution, _adjust_discrete_uniform_high
+
+    for low, high, step in [
+        (0.0, 1e20, 1e-12),
+        (0.0, 1.0, 1e-30),
+        (-1e20, 1e20, 1e-10),
+    ]:
+        dist = FloatDistribution(low, high, step=step)
+        assert dist.high == high
+
+    with pytest.warns(UserWarning, match="not divisible by `step`"):
+        adjusted = _adjust_discrete_uniform_high(0.0, 1e20 + 1e5, 1e6)
+    assert adjusted == 1e20
