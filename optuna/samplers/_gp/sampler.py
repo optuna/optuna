@@ -321,12 +321,15 @@ class GPSampler(BaseSampler):
     ) -> tuple[list[gp.GPRegressor], list[float]]:
         # NOTE(nabenabe): Flip the sign of constraints since they are always to be minimized.
         standardized_constraint_vals, means, stds = _standardize_values(-constraint_vals)
-        if (
-            self._gprs_cache_list is not None
-            and len(self._gprs_cache_list[0].inverse_squared_lengthscales)
-            != internal_search_space.dim
+        if self._constraints_gprs_cache_list is not None and (
+            len(self._constraints_gprs_cache_list) != constraint_vals.shape[1]
+            or (
+                len(self._constraints_gprs_cache_list) > 0
+                and len(self._constraints_gprs_cache_list[0].inverse_squared_lengthscales)
+                != internal_search_space.dim
+            )
         ):
-            # Clear cache if the search space changes.
+            # Clear cache if the search space or the number of constraints changes.
             self._constraints_gprs_cache_list = None
 
         is_categorical = internal_search_space.is_categorical
@@ -426,16 +429,19 @@ class GPSampler(BaseSampler):
             _sign * np.array([trial.values for trial in completed_trials])
         )
 
-        if (
-            self._gprs_cache_list is not None
-            and len(self._gprs_cache_list[0].inverse_squared_lengthscales)
-            != internal_search_space.dim
+        n_objectives = standardized_score_vals.shape[-1]
+        if self._gprs_cache_list is not None and (
+            len(self._gprs_cache_list) != n_objectives
+            or (
+                len(self._gprs_cache_list) > 0
+                and len(self._gprs_cache_list[0].inverse_squared_lengthscales)
+                != internal_search_space.dim
+            )
         ):
-            # Clear cache if the search space changes.
+            # Clear cache if the search space or the number of objectives changes.
             self._gprs_cache_list = None
 
         gprs_list = []
-        n_objectives = standardized_score_vals.shape[-1]
         is_categorical = internal_search_space.is_categorical
         for i in range(n_objectives):
             cache = self._gprs_cache_list[i] if self._gprs_cache_list is not None else None
