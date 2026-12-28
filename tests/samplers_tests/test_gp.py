@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import importlib
 import sys
+from typing import Any
 import warnings
 
 from _pytest.logging import LogCaptureFixture
@@ -360,3 +361,144 @@ def test_get_acqf_and_best_params_best_params(
     else:
         # Every feasible solution is Pareto optimal, so the warm-start points come from them.
         assert all(any(np.array_equal(p, q) for q in feas_params) for p in best_params)
+
+
+def _create_study_for_gp_cache_test(
+    n_dim: int, n_constraints: int, n_objectives: int, n_trials: int = 3
+) -> tuple[optuna.Study, dict[str, optuna.distributions.BaseDistribution]]:
+    study = optuna.create_study(directions=["minimize"] * n_objectives)
+    distributions: dict[str, optuna.distributions.BaseDistribution] = {
+        f"x{i}": optuna.distributions.FloatDistribution(0.0, 1.0) for i in range(n_dim)
+    }
+    for t in range(n_trials):
+        params = {f"x{i}": (t + 0.1 * (i + 1)) / (n_trials + 1) for i in range(n_dim)}
+        constraints = {f"c{c}": sum(params.values()) - 0.5 - 0.1 * c for c in range(n_constraints)}
+        values = [sum(params.values()) + j for j in range(n_objectives)]
+        study.add_trial(
+            optuna.trial.create_trial(
+                params=params,
+                distributions=distributions,
+                values=values,
+                constraints=constraints or None,
+            )
+        )
+    return study, distributions
+
+
+@pytest.mark.parametrize("dims", [(1, 3), (3, 1)])
+def test_gp_cache_invalidation_on_search_space_dim_change(
+    monkeypatch: pytest.MonkeyPatch, dims: tuple[int, int]
+) -> None:
+    first_dim, second_dim = dims
+    sampler = GPSampler(seed=0, n_startup_trials=2)
+
+    study1, search_space1 = _create_study_for_gp_cache_test(
+        n_dim=first_dim, n_constraints=1, n_objectives=1
+    )
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space1
+    )
+    assert sampler._gprs_cache_list is not None
+    assert sampler._constraints_gprs_cache_list is not None
+    assert len(sampler._gprs_cache_list[0].inverse_squared_lengthscales) == first_dim
+    assert len(sampler._constraints_gprs_cache_list[0].inverse_squared_lengthscales) == first_dim
+
+    seen_caches: list[optuna_gp.GPRegressor | None] = []
+    orig_fit = optuna_gp.fit_kernel_params
+
+    def spy_fit(*args: Any, **kwargs: Any) -> optuna_gp.GPRegressor:
+        seen_caches.append(kwargs.get("gpr_cache"))
+        return orig_fit(*args, **kwargs)
+
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
+
+    study2, search_space2 = _create_study_for_gp_cache_test(
+        n_dim=second_dim, n_constraints=1, n_objectives=1
+    )
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space2
+    )
+
+    assert set(params.keys()) == set(search_space2.keys())
+    assert seen_caches == [None, None]
+    assert sampler._gprs_cache_list is not None
+    assert sampler._constraints_gprs_cache_list is not None
+    assert len(sampler._gprs_cache_list[0].inverse_squared_lengthscales) == second_dim
+    assert len(sampler._constraints_gprs_cache_list[0].inverse_squared_lengthscales) == second_dim
+
+
+@pytest.mark.parametrize("counts", [(1, 2), (2, 1)])
+def test_gp_cache_invalidation_on_constraint_count_change(
+    monkeypatch: pytest.MonkeyPatch, counts: tuple[int, int]
+) -> None:
+    first_count, second_count = counts
+    sampler = GPSampler(seed=0, n_startup_trials=2)
+
+    study1, search_space = _create_study_for_gp_cache_test(
+        n_dim=1, n_constraints=first_count, n_objectives=1
+    )
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space
+    )
+    assert sampler._constraints_gprs_cache_list is not None
+    assert len(sampler._constraints_gprs_cache_list) == first_count
+
+    seen_caches: list[optuna_gp.GPRegressor | None] = []
+    orig_fit = optuna_gp.fit_kernel_params
+
+    def spy_fit(*args: Any, **kwargs: Any) -> optuna_gp.GPRegressor:
+        seen_caches.append(kwargs.get("gpr_cache"))
+        return orig_fit(*args, **kwargs)
+
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
+
+    study2, _ = _create_study_for_gp_cache_test(
+        n_dim=1, n_constraints=second_count, n_objectives=1
+    )
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space
+    )
+
+    assert set(params.keys()) == set(search_space.keys())
+    assert seen_caches[0] is not None  # Objective GP cache is still valid.
+    assert seen_caches[1:] == [None] * second_count
+    assert sampler._constraints_gprs_cache_list is not None
+    assert len(sampler._constraints_gprs_cache_list) == second_count
+
+
+@pytest.mark.parametrize("counts", [(1, 2), (2, 1)])
+def test_gp_cache_invalidation_on_objective_count_change(
+    monkeypatch: pytest.MonkeyPatch, counts: tuple[int, int]
+) -> None:
+    first_count, second_count = counts
+    sampler = GPSampler(seed=0, n_startup_trials=2)
+
+    study1, search_space = _create_study_for_gp_cache_test(
+        n_dim=1, n_constraints=0, n_objectives=first_count
+    )
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space
+    )
+    assert sampler._gprs_cache_list is not None
+    assert len(sampler._gprs_cache_list) == first_count
+
+    seen_caches: list[optuna_gp.GPRegressor | None] = []
+    orig_fit = optuna_gp.fit_kernel_params
+
+    def spy_fit(*args: Any, **kwargs: Any) -> optuna_gp.GPRegressor:
+        seen_caches.append(kwargs.get("gpr_cache"))
+        return orig_fit(*args, **kwargs)
+
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
+
+    study2, _ = _create_study_for_gp_cache_test(
+        n_dim=1, n_constraints=0, n_objectives=second_count
+    )
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space
+    )
+
+    assert set(params.keys()) == set(search_space.keys())
+    assert seen_caches == [None] * second_count
+    assert sampler._gprs_cache_list is not None
+    assert len(sampler._gprs_cache_list) == second_count
