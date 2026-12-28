@@ -271,8 +271,8 @@ def test_is_exhausted() -> None:
 
 
 def test_grid_sampler_rejects_empty_search_space_values() -> None:
-    with pytest.raises(ValueError, match="must contain at least one value"):
+    with pytest.raises(ValueError, match="parameter x must contain at least one value"):
         samplers.GridSampler({"x": []})
 
-    with pytest.raises(ValueError, match="must contain at least one value"):
+    with pytest.raises(ValueError, match="parameter y must contain at least one value"):
         samplers.GridSampler({"x": [1.0], "y": []})
