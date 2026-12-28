@@ -94,6 +94,28 @@ def test_hyperband_max_resource_value_error() -> None:
 
 
 @pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"min_resource": 0},
+        {"min_resource": -1},
+        {"min_resource": True},
+        {"min_resource": "bad"},
+        {"max_resource": 0},
+        {"max_resource": -5},
+        {"max_resource": False},
+        {"reduction_factor": 1},
+        {"reduction_factor": 0},
+        {"reduction_factor": True},
+        {"bootstrap_count": -1},
+        {"bootstrap_count": False},
+    ],
+)
+def test_hyperband_invalid_init_args_value_error(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        _ = optuna.pruners.HyperbandPruner(**kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
     "sampler_init_func",
     [
         lambda: optuna.samplers.RandomSampler(),

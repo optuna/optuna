@@ -161,10 +161,54 @@ class HyperbandPruner(BasePruner):
         self._trial_allocation_budgets: list[int] = []
         self._n_brackets: int | None = None
 
-        if not isinstance(self._max_resource, int) and self._max_resource != "auto":
+        if isinstance(self._min_resource, bool) or not isinstance(self._min_resource, int):
+            raise ValueError(
+                "The 'min_resource' should be an integer >= 1. "
+                f"But min_resource = {self._min_resource!r}"
+            )
+
+        if self._min_resource < 1:
+            raise ValueError(
+                f"The value of `min_resource` is {self._min_resource}, "
+                "but must be `min_resource >= 1`"
+            )
+
+        if isinstance(self._max_resource, bool) or (
+            not isinstance(self._max_resource, int) and self._max_resource != "auto"
+        ):
             raise ValueError(
                 "The 'max_resource' should be integer or 'auto'. "
                 f"But max_resource = {self._max_resource}"
+            )
+
+        if isinstance(self._max_resource, int) and self._max_resource < 1:
+            raise ValueError(
+                f"The value of `max_resource` is {self._max_resource}, "
+                "but must be either `max_resource >= 1` or 'auto'"
+            )
+
+        if isinstance(self._reduction_factor, bool) or not isinstance(self._reduction_factor, int):
+            raise ValueError(
+                "The 'reduction_factor' should be an integer >= 2. "
+                f"But reduction_factor = {self._reduction_factor!r}"
+            )
+
+        if self._reduction_factor < 2:
+            raise ValueError(
+                f"The value of `reduction_factor` is {self._reduction_factor}, "
+                "but must be `reduction_factor >= 2`"
+            )
+
+        if isinstance(self._bootstrap_count, bool) or not isinstance(self._bootstrap_count, int):
+            raise ValueError(
+                "The 'bootstrap_count' should be an integer >= 0. "
+                f"But bootstrap_count = {self._bootstrap_count!r}"
+            )
+
+        if self._bootstrap_count < 0:
+            raise ValueError(
+                "The value of `bootstrap_count` is "
+                f"{self._bootstrap_count}, but must be `bootstrap_count >= 0`"
             )
 
         if self._bootstrap_count > 0 and self._max_resource == "auto":
