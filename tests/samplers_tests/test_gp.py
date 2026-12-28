@@ -18,7 +18,6 @@ import optuna._gp.optim_mixed as optim_mixed
 import optuna._gp.prior as prior
 import optuna._gp.search_space as gp_search_space
 from optuna.samplers import GPSampler
-import optuna.samplers._gp.sampler as gp_sampler_module
 from optuna.samplers._gp.sampler import _get_constraint_vals_and_feasibility
 from optuna.samplers._gp.sampler import _standardize_values
 from optuna.trial import FrozenTrial
@@ -396,7 +395,9 @@ def test_gp_cache_invalidation_on_search_space_dim_change(
     study1, search_space1 = _create_study_for_gp_cache_test(
         n_dim=first_dim, n_constraints=1, n_objectives=1
     )
-    sampler.sample_relative(study1, study1.ask(), search_space1)
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space1
+    )
     assert sampler._gprs_cache_list is not None
     assert sampler._constraints_gprs_cache_list is not None
     assert len(sampler._gprs_cache_list[0].inverse_squared_lengthscales) == first_dim
@@ -409,12 +410,14 @@ def test_gp_cache_invalidation_on_search_space_dim_change(
         seen_caches.append(kwargs.get("gpr_cache"))
         return orig_fit(*args, **kwargs)
 
-    monkeypatch.setattr(gp_sampler_module.gp, "fit_kernel_params", spy_fit)
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
 
     study2, search_space2 = _create_study_for_gp_cache_test(
         n_dim=second_dim, n_constraints=1, n_objectives=1
     )
-    params = sampler.sample_relative(study2, study2.ask(), search_space2)
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space2
+    )
 
     assert set(params.keys()) == set(search_space2.keys())
     assert seen_caches == [None, None]
@@ -434,7 +437,9 @@ def test_gp_cache_invalidation_on_constraint_count_change(
     study1, search_space = _create_study_for_gp_cache_test(
         n_dim=1, n_constraints=first_count, n_objectives=1
     )
-    sampler.sample_relative(study1, study1.ask(), search_space)
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space
+    )
     assert sampler._constraints_gprs_cache_list is not None
     assert len(sampler._constraints_gprs_cache_list) == first_count
 
@@ -445,12 +450,14 @@ def test_gp_cache_invalidation_on_constraint_count_change(
         seen_caches.append(kwargs.get("gpr_cache"))
         return orig_fit(*args, **kwargs)
 
-    monkeypatch.setattr(gp_sampler_module.gp, "fit_kernel_params", spy_fit)
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
 
     study2, _ = _create_study_for_gp_cache_test(
         n_dim=1, n_constraints=second_count, n_objectives=1
     )
-    params = sampler.sample_relative(study2, study2.ask(), search_space)
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space
+    )
 
     assert set(params.keys()) == set(search_space.keys())
     assert seen_caches[0] is not None  # Objective GP cache is still valid.
@@ -469,7 +476,9 @@ def test_gp_cache_invalidation_on_objective_count_change(
     study1, search_space = _create_study_for_gp_cache_test(
         n_dim=1, n_constraints=0, n_objectives=first_count
     )
-    sampler.sample_relative(study1, study1.ask(), search_space)
+    sampler.sample_relative(
+        study1, study1._storage.get_trial(study1.ask()._trial_id), search_space
+    )
     assert sampler._gprs_cache_list is not None
     assert len(sampler._gprs_cache_list) == first_count
 
@@ -480,12 +489,14 @@ def test_gp_cache_invalidation_on_objective_count_change(
         seen_caches.append(kwargs.get("gpr_cache"))
         return orig_fit(*args, **kwargs)
 
-    monkeypatch.setattr(gp_sampler_module.gp, "fit_kernel_params", spy_fit)
+    monkeypatch.setattr("optuna.samplers._gp.sampler.gp.fit_kernel_params", spy_fit)
 
     study2, _ = _create_study_for_gp_cache_test(
         n_dim=1, n_constraints=0, n_objectives=second_count
     )
-    params = sampler.sample_relative(study2, study2.ask(), search_space)
+    params = sampler.sample_relative(
+        study2, study2._storage.get_trial(study2.ask()._trial_id), search_space
+    )
 
     assert set(params.keys()) == set(search_space.keys())
     assert seen_caches == [None] * second_count
