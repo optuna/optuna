@@ -268,3 +268,11 @@ def test_is_exhausted() -> None:
     assert not sampler.is_exhausted(study)
     study.optimize(lambda trial: trial.suggest_categorical("a", [0, 50]))
     assert sampler.is_exhausted(study)
+
+
+def test_grid_sampler_rejects_empty_search_space_values() -> None:
+    with pytest.raises(ValueError, match="must contain at least one value"):
+        samplers.GridSampler({"x": []})
+
+    with pytest.raises(ValueError, match="must contain at least one value"):
+        samplers.GridSampler({"x": [1.0], "y": []})
