@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-
 from optuna._transform import _SearchSpaceTransform
 from optuna.distributions import FloatDistribution, IntDistribution
 
