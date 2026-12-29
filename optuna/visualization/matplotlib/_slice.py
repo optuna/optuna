@@ -9,6 +9,7 @@ import numpy as np
 
 from optuna._experimental import experimental_func
 from optuna.visualization._slice import _get_slice_plot_info
+from optuna.visualization._slice import _get_trial_number_range
 from optuna.visualization._slice import _PlotValues
 from optuna.visualization._slice import _SlicePlotInfo
 from optuna.visualization._slice import _SliceSubplotInfo
@@ -98,9 +99,18 @@ def _get_slice_plot(info: _SlicePlotInfo) -> "Axes | np.ndarray":
         fig.suptitle("Slice Plot")
 
         # Draw scatter plots.
+        scatters = []
+        ranges = []
         for i, subplot in enumerate(info.subplots):
             ax = axs[i]
             sc = _generate_slice_subplot(subplot, ax, cmap, padding_ratio, info.target_name)
+            scatters.append(sc)
+            numbers = sc.get_array()
+            if numbers is not None and len(numbers) > 0:
+                ranges.append(sc.get_clim())
+        vmin, vmax = _get_trial_number_range(ranges)
+        for sc in scatters:
+            sc.set_clim(vmin, vmax)
 
     axcb = fig.colorbar(sc, ax=axs)
     axcb.set_label("Trial")
