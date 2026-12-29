@@ -806,7 +806,7 @@ def _split_complete_trials_multi_objective(
         return list(trials), []
 
     assert 0 < n_below < len(trials)
-    lvals = np.array([trial.values for trial in trials])
+    lvals = np.array([trial.values for trial in trials], dtype=np.float64)
     lvals *= [-1.0 if d == StudyDirection.MAXIMIZE else 1.0 for d in study.directions]
     nondomination_ranks = _fast_non_domination_rank(lvals, n_below=n_below)
     ranks, rank_counts = np.unique(nondomination_ranks, return_counts=True)
