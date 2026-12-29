@@ -61,6 +61,21 @@ def test_threshold_pruner_with_invalid_inputs() -> None:
         optuna.pruners.ThresholdPruner(lower=None, upper=None)
 
 
+@pytest.mark.parametrize(
+    "lower,upper",
+    [
+        (float("nan"), None),
+        (None, float("nan")),
+        (float("nan"), 1.0),
+        (0.0, float("nan")),
+        (float("nan"), float("nan")),
+    ],
+)
+def test_threshold_pruner_with_nan_bounds(lower: float | None, upper: float | None) -> None:
+    with pytest.raises(ValueError):
+        optuna.pruners.ThresholdPruner(lower=lower, upper=upper)
+
+
 def test_threshold_pruner_with_nan() -> None:
     pruner = optuna.pruners.ThresholdPruner(
         lower=0.0, upper=1.0, n_warmup_steps=0, interval_steps=1

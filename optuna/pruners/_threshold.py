@@ -94,8 +94,12 @@ class ThresholdPruner(BasePruner):
             raise TypeError("Either lower or upper must be specified.")
         if lower is not None:
             lower = _check_value(lower)
+            if math.isnan(lower):
+                raise ValueError("lower cannot be NaN.")
         if upper is not None:
             upper = _check_value(upper)
+            if math.isnan(upper):
+                raise ValueError("upper cannot be NaN.")
 
         lower = lower if lower is not None else -float("inf")
         upper = upper if upper is not None else float("inf")
