@@ -445,6 +445,70 @@ def test_color_map(direction: Literal["minimize", "maximize"]) -> None:
     assert "reversecale" not in marker
 
 
+@parametrize_plot_slice
+def test_plot_slice_shared_trial_colors(plot_slice: Callable[..., Any]) -> None:
+    study = create_study()
+    for i, params in enumerate([{"x": 0.0}, {"x": 1.0, "y": 1.0}, {"y": 2.0}, {"y": 3.0}]):
+        study.add_trial(
+            create_trial(
+                value=float(i),
+                params=params,
+                distributions={p: FloatDistribution(0.0, 3.0) for p in params},
+                constraints={"constraint": 1.0 if i == 3 else -1.0},
+            )
+        )
+
+    # Trial 1 is the last feasible trial for x and the first for y.
+    figure = plot_slice(study)
+    if isinstance(figure, go.Figure):
+        markers = [trace.marker for trace in figure.data if trace.name == "Feasible Trial"]
+        assert [(m.cmin, m.cmax) for m in markers] == [(0, 2), (0, 2)]
+        assert [m.showscale for m in markers] == [True, False]
+    else:
+        assert [ax.collections[0].get_clim() for ax in figure] == [(0, 2), (0, 2)]
+
+
+@parametrize_plot_slice
+def test_plot_slice_color_range_matches_plotted_trials(plot_slice: Callable[..., Any]) -> None:
+    study = create_study()
+    category = CategoricalDistribution(["a", "b", float("nan")])
+    for i, value in enumerate(["a", "b", float("nan")]):
+        params = {"y": value}
+        distributions: dict[str, BaseDistribution] = {"y": category}
+        if i < 2:
+            params["x"] = float(i)
+            distributions["x"] = FloatDistribution(0.0, 1.0)
+        study.add_trial(create_trial(value=float(i), params=params, distributions=distributions))
+
+    # A distinct NaN instance may be omitted when grouping points by category.
+    figure = plot_slice(study)
+    if isinstance(figure, go.Figure):
+        numbers = [n for t in figure.data for n in t.marker.color]
+        limits = [(t.marker.cmin, t.marker.cmax) for t in figure.data]
+    else:
+        numbers = [n for ax in figure for n in ax.collections[0].get_array()]
+        limits = [ax.collections[0].get_clim() for ax in figure]
+    assert limits == [(min(numbers), max(numbers))] * 2
+
+
+def test_plot_slice_colorbar_skips_empty_feasible_trace() -> None:
+    study = create_study()
+    for i, param in enumerate(["x", "y"]):
+        study.add_trial(
+            create_trial(
+                value=float(i),
+                params={param: float(i)},
+                distributions={param: FloatDistribution(0.0, 1.0)},
+                constraints={"constraint": 1.0 if i == 0 else -1.0},
+            )
+        )
+
+    figure = plotly_plot_slice(study)
+    markers = [trace.marker for trace in figure.data if trace.name == "Feasible Trial"]
+    assert [m.showscale for m in markers] == [False, True]
+    assert markers[1].cmin < 1 < markers[1].cmax
+
+
 def test_generate_slice_subplot_filters_none_x_values_for_numerical_axis() -> None:
     subplot_info = _SliceSubplotInfo(
         param_name="param_a",

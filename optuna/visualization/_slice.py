@@ -178,6 +178,19 @@ def plot_slice(
     return _get_slice_plot(_get_slice_plot_info(study, params, target, target_name))
 
 
+def _get_trial_number_range(
+    ranges: list[tuple[float, float]],
+) -> tuple[float | None, float | None]:
+    # Conditional parameters can cover different trials, but share one colorbar.
+    if not ranges:
+        return None, None
+    low = min(lo for lo, _ in ranges)
+    high = max(hi for _, hi in ranges)
+    if low == high:
+        return low - 0.5, high + 0.5
+    return low, high
+
+
 def _get_slice_plot(info: _SlicePlotInfo) -> "go.Figure":
     layout = go.Layout(title="Slice Plot")
 
@@ -198,13 +211,18 @@ def _get_slice_plot(info: _SlicePlotInfo) -> "go.Figure":
     else:
         figure = make_subplots(rows=1, cols=len(info.subplots), shared_yaxes=True)
         figure.update_layout(layout)
-        showscale = True  # showscale option only needs to be specified once.
+        feasible_traces = []
+        ranges: list[tuple[float, float]] = []
         for column_index, subplot_info in enumerate(info.subplots, start=1):
             trace = _generate_slice_subplot(subplot_info)
-            trace[0].update(marker={"showscale": showscale})  # showscale's default is True.
-            if showscale:
-                showscale = False
-            for t in trace:
+            numbers = trace[0].marker.color
+            trace[0].marker.showscale = not ranges and len(numbers) > 0
+            if len(numbers) > 0:
+                ranges.append((min(numbers), max(numbers)))
+            # Plotly copies the trace when adding it to the figure.
+            figure.add_trace(trace[0], row=1, col=column_index)
+            feasible_traces.append(figure.data[-1])
+            for t in trace[1:]:
                 figure.add_trace(t, row=1, col=column_index)
             figure.update_xaxes(title_text=subplot_info.param_name, row=1, col=column_index)
             if column_index == 1:
@@ -219,6 +237,9 @@ def _get_slice_plot(info: _SlicePlotInfo) -> "go.Figure":
                 )
             elif subplot_info.is_log:
                 figure.update_xaxes(type="log", row=1, col=column_index)
+        cmin, cmax = _get_trial_number_range(ranges)
+        for t in feasible_traces:
+            t.marker.update(cmin=cmin, cmax=cmax)
         if len(info.subplots) > 3:
             # Ensure that each subplot has a minimum width without relying on autusizing.
             figure.update_layout(width=300 * len(info.subplots))
