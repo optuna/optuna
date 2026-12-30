@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from decimal import Decimal
 import hashlib
 import json
 import threading
@@ -263,29 +264,26 @@ class QMCSampler(BaseSampler):
         if search_space == {}:
             return {}
 
-        categorical_space = {
-            name: dist
-            for name, dist in search_space.items()
-            if isinstance(dist, CategoricalDistribution)
-        }
-        # Map each categorical parameter to FloatDistribution(0, C) so it takes one QMC
-        # coordinate in [0, C). Flooring that with int() gives a uniform choice index in
-        # [0, C - 1]; it never reaches C because the engines emit values in [0, 1). Going through
-        # IntDistribution instead would round to nearest and reintroduce a bin-boundary bias.
-        pseudo_categorical_space = {
-            name: FloatDistribution(0, len(dist.choices))
-            for name, dist in categorical_space.items()
-        }
-        trans = _SearchSpaceTransform(search_space | pseudo_categorical_space, transform_0_1=True)
+        # Map discrete choices to [0, n) and floor the sampled index. For stepped floats,
+        # rescaling to the original bounds first can round exact QMC bin boundaries down
+        # (e.g. with step=0.1). Count steps in decimal as in FloatDistribution.
+        transformed_space = search_space.copy()
+        for name, dist in search_space.items():
+            if isinstance(dist, CategoricalDistribution):
+                transformed_space[name] = FloatDistribution(0, len(dist.choices))
+            elif isinstance(dist, FloatDistribution) and dist.step is not None:
+                width = Decimal(str(dist.high)) - Decimal(str(dist.low))
+                n_steps = round(width / Decimal(str(dist.step)))
+                transformed_space[name] = FloatDistribution(0, n_steps + 1)
+
+        trans = _SearchSpaceTransform(transformed_space, transform_0_1=True)
         sample = trans.untransform(self._sample_qmc(study, search_space)[0])
-        return {
-            name: (
-                dist.to_external_repr(int(value))
-                if (dist := categorical_space.get(name)) is not None
-                else value
-            )
-            for name, value in sample.items()
-        }
+        for name, dist in search_space.items():
+            if isinstance(dist, CategoricalDistribution):
+                sample[name] = dist.to_external_repr(int(sample[name]))
+            elif isinstance(dist, FloatDistribution) and dist.step is not None:
+                sample[name] = min(dist.low + int(sample[name]) * dist.step, dist.high)
+        return sample
 
     def before_trial(self, study: Study, trial: FrozenTrial) -> None:
         self._independent_sampler.before_trial(study, trial)
