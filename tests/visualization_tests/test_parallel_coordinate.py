@@ -1026,3 +1026,24 @@ def test_nonfinite_multiobjective(objective: int, value: float) -> None:
         study, target=lambda t: t.values[objective], target_name="Target Name"
     )
     assert all(np.isfinite(info.dims_objectives[0].values))
+
+
+@pytest.mark.filterwarnings("ignore::optuna.exceptions.ExperimentalWarning")
+def test_plot_parallel_coordinate_with_many_pareto_ranks() -> None:
+    # Each trial dominates the next one, so there are 257 Pareto ranks,
+    # which is more than the 256 colors in the default colormap.
+    study = create_study(directions=["minimize", "minimize"])
+    distribution = FloatDistribution(0.0, 257.0)
+    for i in range(257):
+        study.add_trial(
+            create_trial(
+                values=[float(i), float(i)],
+                params={"x": float(i)},
+                distributions={"x": distribution},
+            )
+        )
+
+    ax = matplotlib.plot_parallel_coordinate(study)
+    figure = cast(Figure, ax.get_figure())
+    assert figure.axes[1].get_ylabel() == "Pareto Rank"
+    plt.close(figure)
