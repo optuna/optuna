@@ -277,9 +277,9 @@ def _untransform_numerical_param(
         if d.log:
             param = math.exp(trans_param) if transform_log else trans_param
             if d.single():
-                pass
+                param = d.low
             else:
-                param = float(np.clip(param, d.low, np.nextafter(d.high, d.high - 1)))
+                param = float(np.clip(param, d.low, np.nextafter(d.high, -np.inf)))
         elif d.step is not None:
             index = (trans_param - d.low) / d.step
             lower = math.floor(index)
@@ -287,18 +287,20 @@ def _untransform_numerical_param(
             param = float(min(max(step_index * d.step + d.low, d.low), d.high))
         else:
             if d.single():
-                param = trans_param
+                param = d.low
             else:
-                param = float(min(trans_param, np.nextafter(d.high, d.high - 1)))
+                param = float(min(trans_param, np.nextafter(d.high, -np.inf)))
     elif isinstance(d, IntDistribution):
         if d.log:
             if transform_log:
                 param = int(round(math.exp(trans_param)))
                 param = min(max(param, d.low), d.high)
             else:
-                param = int(trans_param)
+                param = min(max(int(round(trans_param)), d.low), d.high)
         else:
-            step_index = math.floor((trans_param - d.low) / d.step + 0.5)
+            index = (trans_param - d.low) / d.step
+            lower = math.floor(index)
+            step_index = lower + 1 if index - lower >= 0.5 else lower
             param = step_index * d.step + d.low
             param = min(max(param, d.low), d.high)
     else:
