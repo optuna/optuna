@@ -95,28 +95,15 @@ class PatientPruner(BasePruner):
         self._min_delta = min_delta
 
     def prune(self, study: optuna.study.Study, trial: optuna.trial.FrozenTrial) -> bool:
-        step = trial.last_step
-        if step is None:
-            return False
-
         intermediate_values = trial.intermediate_values
-        steps = np.asarray(list(intermediate_values.keys()))
-
-        # Do not prune if number of step to determine are insufficient.
-        if steps.size <= self._patience + 1:
+        if len(intermediate_values) <= self._patience + 1:
             return False
 
-        steps.sort()
-        # This is the score patience steps ago
-        steps_before_patience = steps[: -self._patience - 1]
-        scores_before_patience = np.asarray(
-            list(intermediate_values[step] for step in steps_before_patience)
-        )
-        # And these are the scores after that
-        steps_after_patience = steps[-self._patience - 1 :]
-        scores_after_patience = np.asarray(
-            list(intermediate_values[step] for step in steps_after_patience)
-        )
+        # Reports may arrive out of order. Split by observation count, not step distance.
+        scores = np.asarray([intermediate_values[step] for step in sorted(intermediate_values)])
+        boundary = -self._patience - 1
+        scores_before_patience = scores[:boundary]
+        scores_after_patience = scores[boundary:]
 
         direction = study.direction
         if direction == StudyDirection.MINIMIZE:
