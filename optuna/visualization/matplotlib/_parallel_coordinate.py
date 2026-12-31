@@ -152,7 +152,7 @@ def _get_parallel_coordinate_plot(info: _ParallelCoordinateInfo) -> "Axes":
             # BoundaryNorm needs at least as many colors as there are
             # rank bins, so resample the colormap when the number of
             # Pareto ranks exceeds the number of colors it provides.
-            cmap = cmap.resampled(max_rank + 1)
+            cmap = plt.get_cmap(cmap.name, max_rank + 1)
             lc.set_cmap(cmap)
         lc.set_norm(BoundaryNorm(np.arange(-0.5, max_rank + 1.5), cmap.N))
     axcb = fig.colorbar(lc, pad=0.1, ax=ax)
