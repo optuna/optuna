@@ -92,3 +92,15 @@ def test_patient_pruner_intermediate_values(
         if trial.should_prune():
             pruned.append(step)
     assert pruned == expected_prune_steps
+
+
+def test_patient_pruner_orders_sparse_reports_by_step() -> None:
+    pruner = optuna.pruners.PatientPruner(None, patience=1)
+    trial = optuna.create_study(direction="minimize", pruner=pruner).ask()
+    trial.report(3.0, step=20)
+    trial.report(1.0, step=1)
+    assert not trial.should_prune()
+
+    trial.report(2.0, step=10)
+    # The best score is at step 1, outside the window containing steps 10 and 20.
+    assert trial.should_prune()
