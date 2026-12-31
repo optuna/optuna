@@ -68,12 +68,10 @@ class PartialFixedSampler(BaseSampler):
     ) -> dict[str, BaseDistribution]:
         search_space = self._base_sampler.infer_relative_search_space(study, trial)
 
-        # Remove fixed params from relative search space to return fixed values.
-        for param_name in self._fixed_params.keys():
-            if param_name in search_space:
-                del search_space[param_name]
-
-        return search_space
+        # The base sampler may reuse its search space across trials.
+        return {
+            name: dist for name, dist in search_space.items() if name not in self._fixed_params
+        }
 
     def sample_relative(
         self,
