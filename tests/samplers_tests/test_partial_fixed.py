@@ -149,3 +149,20 @@ def test_fixed_none_value_sampling() -> None:
 
     for trial in study.trials:
         assert trial.params["x"] is None
+
+
+def test_shared_base_sampler_search_space() -> None:
+    base_sampler = RandomSampler()
+    study = optuna.create_study(sampler=base_sampler)
+    trial = optuna.trial.create_trial(value=0.0)
+    dist = optuna.distributions.IntDistribution(0, 1)
+    cached_space = {"x": dist, "y": dist}
+    with pytest.warns(optuna.exceptions.ExperimentalWarning):
+        fix_x = PartialFixedSampler({"x": 0}, base_sampler)
+        fix_y = PartialFixedSampler({"y": 1}, base_sampler)
+
+    # A custom sampler can return the same dictionary on successive calls.
+    with patch.object(base_sampler, "infer_relative_search_space", return_value=cached_space):
+        assert fix_x.infer_relative_search_space(study, trial) == {"y": dist}
+        assert fix_y.infer_relative_search_space(study, trial) == {"x": dist}
+    assert cached_space == {"x": dist, "y": dist}
