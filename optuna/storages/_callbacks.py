@@ -11,6 +11,13 @@ from optuna._experimental import experimental_func
 
 if TYPE_CHECKING:
     from optuna.trial import FrozenTrial
+    from optuna.trial import Trial
+
+
+def _get_system_attrs(trial: Trial | FrozenTrial) -> dict[str, Any]:
+    if isinstance(trial, optuna.trial.Trial):
+        return trial.storage.get_trial_system_attrs(trial._trial_id)
+    return trial.system_attrs
 
 
 @experimental_class("2.8.0")
@@ -94,7 +101,7 @@ class RetryHeartbeatStaleTrialCallback:
 
     @staticmethod
     @experimental_func("2.8.0")
-    def retried_trial_number(trial: FrozenTrial) -> int | None:
+    def retried_trial_number(trial: Trial | FrozenTrial) -> int | None:
         """Return the number of the original trial being retried.
 
         Args:
@@ -106,11 +113,11 @@ class RetryHeartbeatStaleTrialCallback:
             returns :obj:`None`.
         """
 
-        return trial.system_attrs.get("failed_trial", None)
+        return _get_system_attrs(trial).get("failed_trial", None)
 
     @staticmethod
     @experimental_func("3.0.0")
-    def retry_history(trial: FrozenTrial) -> list[int]:
+    def retry_history(trial: Trial | FrozenTrial) -> list[int]:
         """Return the list of retried trial numbers with respect to the specified trial.
 
         Args:
@@ -124,7 +131,7 @@ class RetryHeartbeatStaleTrialCallback:
             and the last item is the one right before the specified trial in the retry series.
             If the specified trial is not a retry of any trial, returns an empty list.
         """
-        return trial.system_attrs.get("retry_history", [])
+        return _get_system_attrs(trial).get("retry_history", [])
 
 
 @deprecated_class(

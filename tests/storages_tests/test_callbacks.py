@@ -52,3 +52,26 @@ def test_retry_history_with_more_than_max_retry() -> None:
 
         # After max_retry retries, the parameter should be different from the original.
         assert study.trials[0].params["x"] != study.trials[-1].params["x"]
+
+
+def test_retry_info_in_objective() -> None:
+    callback = RetryHeartbeatStaleTrialCallback()
+    study = optuna.create_study()
+    retried_trial_numbers = []
+    retry_histories = []
+
+    def objective(trial: optuna.Trial) -> float:
+        retried_trial_numbers.append(RetryHeartbeatStaleTrialCallback.retried_trial_number(trial))
+        retry_histories.append(RetryHeartbeatStaleTrialCallback.retry_history(trial))
+        if trial.number < 2:
+            raise ValueError
+        return 0.0
+
+    for _ in range(2):
+        study.optimize(objective, n_trials=1, catch=ValueError)
+        callback(study, study.trials[-1])  # Manually call callback.
+    study.optimize(objective, n_trials=2)
+
+    # Trials 1 and 2 retry trial 0, and trial 3 is a new trial.
+    assert retried_trial_numbers == [None, 0, 0, None]
+    assert retry_histories == [[], [0], [0, 1], []]
