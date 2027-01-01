@@ -528,6 +528,50 @@ def test_studies_command_flatten(output_format: str | None) -> None:
         assert studies[1]["direction_1"] == "MAXIMIZE"
 
 
+def test_studies_command_repeated_calls_do_not_mutate_header() -> None:
+    import argparse
+    import contextlib
+    import io
+
+    storage_with_attrs = optuna.storages.InMemoryStorage()
+    study_with_attrs = optuna.create_study(storage=storage_with_attrs, study_name="with_attrs")
+    study_with_attrs.set_user_attr("key", "value")
+
+    storage_without_attrs = optuna.storages.InMemoryStorage()
+    optuna.create_study(storage=storage_without_attrs, study_name="without_attrs")
+
+    def _run_studies_headers(
+        storage: optuna.storages.BaseStorage, *, output_format: str = "table", flatten: bool = True
+    ) -> list[str]:
+        buf = io.StringIO()
+        with (
+            patch("optuna.cli._get_storage", return_value=storage),
+            contextlib.redirect_stdout(buf),
+        ):
+            optuna.cli._Studies().take_action(
+                argparse.Namespace(
+                    storage="unused", storage_class=None, format=output_format, flatten=flatten
+                )
+            )
+        if output_format == "json":
+            return list(json.loads(buf.getvalue())[0].keys())
+        header_row = buf.getvalue().strip().splitlines()[1]
+        return [col.strip() for col in header_row.split("|")[1:-1]]
+
+    expected_with_attrs_flat = ["name", "direction_0", "n_trials", "datetime_start", "user_attrs"]
+    expected_without_attrs_flat = ["name", "direction_0", "n_trials", "datetime_start"]
+
+    assert _run_studies_headers(storage_with_attrs) == expected_with_attrs_flat
+    assert _run_studies_headers(storage_with_attrs) == expected_with_attrs_flat
+    assert _run_studies_headers(storage_without_attrs) == expected_without_attrs_flat
+    assert _run_studies_headers(storage_without_attrs, output_format="json", flatten=False) == [
+        "name",
+        "direction",
+        "n_trials",
+        "datetime_start",
+    ]
+
+
 @pytest.mark.parametrize("objective", (objective_func, objective_func_branched_search_space))
 @output_formats
 def test_trials_command(objective: Callable[[Trial], float], output_format: str | None) -> None:

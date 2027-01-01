@@ -415,12 +415,12 @@ class _StudyNames(_BaseCommand):
 class _Studies(_BaseCommand):
     """Show a list of studies."""
 
-    _study_list_header = [
+    _study_list_header: tuple[tuple[str, str], ...] = (
         ("name", ""),
         ("direction", ""),
         ("n_trials", ""),
         ("datetime_start", ""),
-    ]
+    )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
@@ -457,13 +457,10 @@ class _Studies(_BaseCommand):
             record[("user_attrs", "")] = s.user_attrs
             records.append(record)
 
+        header = list(self._study_list_header)
         if any(r[("user_attrs", "")] != {} for r in records):
-            self._study_list_header.append(("user_attrs", ""))
-        print(
-            _format_output(
-                records, self._study_list_header, parsed_args.format, parsed_args.flatten
-            )
-        )
+            header.append(("user_attrs", ""))
+        print(_format_output(records, header, parsed_args.format, parsed_args.flatten))
         return 0
 
 
