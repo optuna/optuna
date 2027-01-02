@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Literal
 from unittest.mock import MagicMock
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -581,3 +582,180 @@ def test_1d_search_space_with_margin(with_margin: bool) -> None:
     sampler = optuna.samplers.CmaEsSampler(with_margin=with_margin)
     study = optuna.create_study(sampler=sampler)
     study.optimize(objective, n_trials=2)
+
+
+@pytest.mark.filterwarnings("ignore::optuna.exceptions.ExperimentalWarning")
+@pytest.mark.parametrize("direction", ["minimize", "maximize"])
+@pytest.mark.parametrize("consider_pruned_trials", [False, True])
+def test_warm_starting_cmaes_with_pruned_trials(
+    direction: Literal["minimize", "maximize"], consider_pruned_trials: bool
+) -> None:
+    distributions = {
+        "x": optuna.distributions.FloatDistribution(-10, 10),
+        "y": optuna.distributions.IntDistribution(-10, 10),
+    }
+    source_trials = [
+        create_trial(
+            params={"x": 1.0, "y": 1},
+            distributions=distributions,
+            value=5.0,
+            state=TrialState.COMPLETE,
+        ),
+        create_trial(
+            params={"x": 2.0, "y": 2},
+            distributions=distributions,
+            intermediate_values={0: 20.0, 1: 10.0},
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 3.0, "y": 3},
+            distributions=distributions,
+            value=3.0,
+            intermediate_values={0: 3.0},
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 4.0, "y": 4},
+            distributions=distributions,
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 5.0, "y": 5},
+            distributions=distributions,
+            intermediate_values={0: 1.0, 1: float("nan")},
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 6.0, "y": 6},
+            distributions=distributions,
+            value=float("nan"),
+            state=TrialState.PRUNED,
+        ),
+    ]
+
+    with patch("optuna.samplers._cmaes.cmaes.get_warm_start_mgd") as mock_func_ws:
+        mock_func_ws.return_value = (np.zeros(2), 0.1, np.eye(2))
+        sampler = optuna.samplers.CmaEsSampler(
+            seed=1,
+            n_startup_trials=1,
+            source_trials=source_trials,
+            consider_pruned_trials=consider_pruned_trials,
+        )
+        study = optuna.create_study(sampler=sampler, direction=direction)
+        study.optimize(
+            lambda t: t.suggest_float("x", -10, 10) ** 2 + t.suggest_int("y", -10, 10),
+            n_trials=2,
+        )
+        assert mock_func_ws.call_count == 1
+        solutions_arg = mock_func_ws.call_args[0][0]
+        sign = 1 if direction == "minimize" else -1
+        expected_values = (
+            [sign * 5.0, sign * 10.0, sign * 3.0] if consider_pruned_trials else [sign * 5.0]
+        )
+        assert [v for _, v in solutions_arg] == expected_values
+
+
+@pytest.mark.filterwarnings("ignore::optuna.exceptions.ExperimentalWarning")
+def test_warm_starting_cmaes_with_only_valueless_pruned_source_trials() -> None:
+    distributions = {
+        "x": optuna.distributions.FloatDistribution(-10, 10),
+        "y": optuna.distributions.IntDistribution(-10, 10),
+    }
+    source_trials = [
+        create_trial(
+            params={"x": 1.0, "y": 1},
+            distributions=distributions,
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 2.0, "y": 2},
+            distributions=distributions,
+            intermediate_values={0: float("nan")},
+            state=TrialState.PRUNED,
+        ),
+    ]
+
+    sampler = optuna.samplers.CmaEsSampler(
+        seed=1,
+        n_startup_trials=1,
+        source_trials=source_trials,
+        consider_pruned_trials=True,
+    )
+    study = optuna.create_study(sampler=sampler)
+    with pytest.raises(ValueError, match="No compatible source_trials"):
+        study.optimize(
+            lambda t: t.suggest_float("x", -10, 10) ** 2 + t.suggest_int("y", -10, 10),
+            n_trials=2,
+        )
+
+
+@pytest.mark.filterwarnings("ignore::optuna.exceptions.ExperimentalWarning")
+def test_warm_starting_cmaes_with_pruned_trials_end_to_end() -> None:
+    source_study = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=0))
+
+    def source_objective(trial: optuna.Trial) -> float:
+        x = trial.suggest_float("x", -10, 10)
+        y = trial.suggest_float("y", -10, 10)
+        if trial.number == 0:
+            raise optuna.TrialPruned()
+        if trial.number == 1:
+            trial.report(float("nan"), step=0)
+            raise optuna.TrialPruned()
+        if trial.number == 2:
+            trial.report(x**2 + y**2, step=0)
+            raise optuna.TrialPruned()
+        return x**2 + y**2
+
+    source_study.optimize(source_objective, n_trials=15)
+
+    sampler = optuna.samplers.CmaEsSampler(
+        seed=0,
+        n_startup_trials=1,
+        source_trials=source_study.trials,
+        consider_pruned_trials=True,
+    )
+    target_study = optuna.create_study(sampler=sampler)
+    target_study.optimize(
+        lambda t: t.suggest_float("x", -10, 10) ** 2 + t.suggest_float("y", -10, 10) ** 2,
+        n_trials=4,
+    )
+    assert len(target_study.trials) == 4
+
+
+def test_get_trials_skips_nan_and_empty_pruned_trials() -> None:
+    distributions: dict[str, optuna.distributions.BaseDistribution] = {
+        "x": optuna.distributions.FloatDistribution(-10, 10)
+    }
+    mock_trials = [
+        create_trial(
+            params={"x": 0.0},
+            distributions=distributions,
+            value=1.0,
+            state=TrialState.COMPLETE,
+        ),
+        create_trial(
+            params={"x": 1.0},
+            distributions=distributions,
+            intermediate_values={0: 2.0},
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 2.0},
+            distributions=distributions,
+            intermediate_values={0: 1.0, 1: float("nan")},
+            state=TrialState.PRUNED,
+        ),
+        create_trial(
+            params={"x": 3.0},
+            distributions=distributions,
+            state=TrialState.PRUNED,
+        ),
+    ]
+    with patch(
+        "optuna.Study._get_trials",
+        new=Mock(side_effect=lambda deepcopy, use_cache: mock_trials),
+    ):
+        sampler = optuna.samplers.CmaEsSampler(consider_pruned_trials=True)
+        study = optuna.create_study(sampler=sampler)
+        trials = sampler._get_trials(study)
+        assert [t.value for t in trials] == [1.0, 2.0]
