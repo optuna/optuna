@@ -4,7 +4,6 @@ import copy
 import math
 import pickle
 from typing import Any
-from typing import cast
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -527,18 +526,21 @@ class CmaEsSampler(BaseSampler):
 
             cov = None
         else:
-            expected_states = [TrialState.COMPLETE]
-            if self._consider_pruned_trials:
-                expected_states.append(TrialState.PRUNED)
-
             # TODO(c-bata): Filter parameters by their values instead of checking search space.
             sign = 1 if direction == StudyDirection.MINIMIZE else -1
-            source_solutions = [
-                (trans.transform(t.params), sign * cast("float", t.value))
-                for t in self._source_trials
-                if t.state in expected_states
-                and _is_compatible_search_space(trans, t.distributions)
-            ]
+            source_solutions: list[tuple[np.ndarray, float]] = []
+            for t in self._source_trials:
+                if not _is_compatible_search_space(trans, t.distributions):
+                    continue
+                if t.state == TrialState.COMPLETE:
+                    value = t.value
+                elif t.state == TrialState.PRUNED and self._consider_pruned_trials:
+                    value = _get_pruned_trial_value(t)
+                else:
+                    continue
+                if value is None or math.isnan(value):
+                    continue
+                source_solutions.append((trans.transform(t.params), sign * value))
             if len(source_solutions) == 0:
                 raise ValueError("No compatible source_trials")
 
@@ -636,12 +638,8 @@ class CmaEsSampler(BaseSampler):
         for t in study._get_trials(deepcopy=False, use_cache=True):
             if t.state == TrialState.COMPLETE:
                 complete_trials.append(t)
-            elif (
-                t.state == TrialState.PRUNED
-                and len(t.intermediate_values) > 0
-                and self._consider_pruned_trials
-            ):
-                _, value = max(t.intermediate_values.items())
+            elif t.state == TrialState.PRUNED and self._consider_pruned_trials:
+                value = _get_pruned_trial_value(t)
                 if value is None:
                     continue
                 # We rewrite the value of the trial `t` for sampling, so we need a deepcopy.
@@ -672,6 +670,17 @@ class CmaEsSampler(BaseSampler):
                 UserWarning,
             )
         self._independent_sampler.after_trial(study, trial, state, values)
+
+
+def _get_pruned_trial_value(trial: FrozenTrial) -> float | None:
+    value: float | None
+    if len(trial.intermediate_values) > 0:
+        _, value = max(trial.intermediate_values.items())
+    else:
+        value = trial.value
+    if value is None or math.isnan(value):
+        return None
+    return value
 
 
 def _is_compatible_search_space(
