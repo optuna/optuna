@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import decimal
 import json
 from typing import Any
 from typing import cast
@@ -590,3 +591,33 @@ def test_convert_old_distribution_to_new_distribution_noop() -> None:
 
     ild = distributions.IntDistribution(low=1, high=10, log=True)
     assert distributions._convert_old_distribution_to_new_distribution(ild) == ild
+
+
+def test_adjust_discrete_uniform_high_wide_ratio_precision() -> None:
+    for low, high, step in [
+        (0.0, 1e20, 1e-12),
+        (0.0, 1.0, 1e-30),
+        (-1e20, 1e20, 1e-10),
+        (-1e30, 2.0, 3.0),
+    ]:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            dist = distributions.FloatDistribution(low, high, step=step)
+        assert dist.high == high
+
+    with pytest.warns(UserWarning, match="not divisible by `step`"):
+        adjusted = distributions._adjust_discrete_uniform_high(0.0, 1e20 + 1e5, 1e6)
+    assert adjusted == 1e20
+
+    with pytest.warns(UserWarning, match="not divisible by `step`"):
+        dist = distributions.FloatDistribution(-1e30, 2.00001, step=3.0)
+    assert dist.high == 2.0
+
+
+def test_adjust_discrete_uniform_high_small_emax() -> None:
+    with decimal.localcontext() as ctx:
+        ctx.Emax = 0
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            dist = distributions.FloatDistribution(0.0, 1.0, step=0.5)
+    assert dist.high == 1.0
