@@ -62,17 +62,52 @@ def test_threshold_pruner_with_invalid_inputs() -> None:
 
 
 @pytest.mark.parametrize(
-    "lower,upper",
+    "lower,upper,match",
     [
-        (float("nan"), None),
-        (None, float("nan")),
-        (float("nan"), 1.0),
-        (0.0, float("nan")),
-        (float("nan"), float("nan")),
+        (float("nan"), None, "lower cannot be NaN."),
+        (None, float("nan"), "upper cannot be NaN."),
+        (float("nan"), 1.0, "lower cannot be NaN."),
+        (0.0, float("nan"), "upper cannot be NaN."),
+        (float("nan"), float("nan"), "lower cannot be NaN."),
     ],
 )
-def test_threshold_pruner_with_nan_bounds(lower: float | None, upper: float | None) -> None:
-    with pytest.raises(ValueError):
+def test_threshold_pruner_with_nan_bounds(
+    lower: float | None, upper: float | None, match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        optuna.pruners.ThresholdPruner(lower=lower, upper=upper)
+
+
+@pytest.mark.parametrize(
+    "lower,upper,value,expected_prune",
+    [
+        (float("-inf"), None, -1e10, False),
+        (None, float("inf"), 1e10, False),
+        (float("-inf"), float("inf"), 0.0, False),
+        (float("-inf"), 1.0, 2.0, True),
+        (0.0, float("inf"), -1.0, True),
+    ],
+)
+def test_threshold_pruner_with_inf_bounds(
+    lower: float | None, upper: float | None, value: float, expected_prune: bool
+) -> None:
+    pruner = optuna.pruners.ThresholdPruner(lower=lower, upper=upper)
+    study = optuna.study.create_study(pruner=pruner)
+    trial = study.ask()
+    trial.report(value, 0)
+    assert trial.should_prune() is expected_prune
+
+
+@pytest.mark.parametrize(
+    "lower,upper",
+    [
+        (float("inf"), 1.0),
+        (0.0, float("-inf")),
+        (float("inf"), float("-inf")),
+    ],
+)
+def test_threshold_pruner_with_invalid_inf_order(lower: float, upper: float) -> None:
+    with pytest.raises(ValueError, match="lower should be smaller than upper."):
         optuna.pruners.ThresholdPruner(lower=lower, upper=upper)
 
 
