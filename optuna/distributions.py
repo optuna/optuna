@@ -663,15 +663,15 @@ def _adjust_discrete_uniform_high(low: float, high: float, step: float) -> float
     d_low = decimal.Decimal(str(low))
     d_step = decimal.Decimal(str(step))
 
-    d_r = d_high - d_low
-
     with decimal.localcontext() as ctx:
-        if d_r.is_finite() and d_step.is_finite() and d_low.is_finite() and d_step != 0:
-            r_exp = d_r.adjusted() - int(d_r.as_tuple().exponent)
-            s_exp = d_step.adjusted() - int(d_step.as_tuple().exponent)
-            quot_digits = max(0, d_r.adjusted() - d_step.adjusted()) + 4
-            needed_prec = max(ctx.prec, r_exp + 4, s_exp + 4, quot_digits)
-            ctx.prec = min(needed_prec, decimal.getcontext().Emax)
+        if d_high.is_finite() and d_low.is_finite() and d_step.is_finite() and d_step != 0:
+            nonzero = [d for d in (d_high, d_low, d_step) if d != 0]
+            max_msb = max(d.adjusted() for d in nonzero)
+            min_lsb = min(int(d.as_tuple().exponent) for d in nonzero)
+            needed_prec = max(ctx.prec, max_msb - min_lsb + 4)
+            ctx.prec = min(decimal.MAX_PREC, needed_prec)
+
+        d_r = d_high - d_low
 
         if d_r % d_step != decimal.Decimal("0"):
             old_high = high
